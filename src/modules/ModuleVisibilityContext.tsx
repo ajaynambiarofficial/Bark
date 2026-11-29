@@ -4,6 +4,7 @@ import { useAuth } from "../auth/AuthContext";
 import { canSendTeamEmail } from "../auth/teamEmailAccess";
 import { APP_MODULES } from "../../shared/app-modules";
 import type { AppModuleKey } from "../../shared/app-modules";
+import { getMockDisabledModuleKeys } from "../../shared/module-visibility";
 
 interface ModuleRow { key: AppModuleKey; enabled: boolean }
 interface ModuleVisibilityValue {
@@ -24,10 +25,16 @@ export function ModuleVisibilityProvider({ children }: PropsWithChildren) {
   const hasLoaded = useRef(false);
 
   const refresh = useCallback(async () => {
-    if (!employee || mockMode) {
+    if (!employee) {
       setDisabledKeys(new Set());
       setIsLoading(false);
       hasLoaded.current = false;
+      return;
+    }
+    if (mockMode) {
+      setDisabledKeys(getMockDisabledModuleKeys(employee.role));
+      setIsLoading(false);
+      hasLoaded.current = true;
       return;
     }
     if (!hasLoaded.current) setIsLoading(true);
@@ -47,14 +54,14 @@ export function ModuleVisibilityProvider({ children }: PropsWithChildren) {
 
   useEffect(() => {
     void refresh();
-    if (!employee || mockMode) return;
-    const timer = window.setInterval(() => void refresh(), 30_000);
+    if (!employee) return;
+    const timer = mockMode ? undefined : window.setInterval(() => void refresh(), 30_000);
     const refreshOnFocus = () => void refresh();
     const refreshOnAdminChange = () => void refresh();
     window.addEventListener("focus", refreshOnFocus);
     window.addEventListener("bark:module-visibility-changed", refreshOnAdminChange);
     return () => {
-      window.clearInterval(timer);
+      if (timer !== undefined) window.clearInterval(timer);
       window.removeEventListener("focus", refreshOnFocus);
       window.removeEventListener("bark:module-visibility-changed", refreshOnAdminChange);
     };

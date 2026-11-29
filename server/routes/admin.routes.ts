@@ -9,6 +9,7 @@ import { ApiError } from "../lib/errors.js";
 import { parseBody, parseQuery } from "../lib/validation.js";
 import { appendAudit } from "../services/audit.service.js";
 import { wakeEscalationSheetSync } from "../services/escalation-sheet-sync.service.js";
+import { APP_MODULES, isAppModuleKey } from "../../shared/app-modules.js";
 
 const router = Router();
 const adminEscalationReporter = aliasedTable(users, "admin_escalation_reporter");
@@ -465,6 +466,30 @@ router.put("/feature-flags/:key", requirePermission("admin:settings"), async (re
   const [updated] = await db.transaction(async (transaction) => {
     const records = await transaction.insert(featureFlags).values({ key, enabled: input.enabled, description: input.description, rules: input.rules, updatedBy: actor.userId }).onConflictDoUpdate({ target: featureFlags.key, set: { enabled: input.enabled, description: input.description, rules: input.rules, updatedBy: actor.userId, updatedAt: new Date() } }).returning();
     await appendAudit(transaction, { actor, action: input.enabled ? "admin.feature_enabled" : "admin.feature_disabled", entityType: "feature_flag", entityId: key, previousValue: current ? { enabled: current.enabled, rules: current.rules } : undefined, newValue: { enabled: input.enabled, rules: input.rules }, reason: input.reason, requestId: request.requestId, ipAddress: request.ip });
+    return records;
+  });
+  response.json({ data: updated });
+});
+
+router.put("/modules/:key/visibility", requirePermission("admin:settings"), async (request, response) => {
+  const key = z.string().max(120).parse(request.params.key);
+  if (!isAppModuleKey(key)) throw new ApiError(404, "MODULE_NOT_FOUND", "The app section was not found.");
+  const input = parseBody(request, z.object({ enabled: z.boolean(), roleKey: z.string().trim().min(2).max(64).optional(), reason }));
+  const actor = request.auth!;
+  if (input.roleKey) {
+    const [role] = await db.select({ key: roles.key, name: roles.name }).from(roles).where(eq(roles.key, input.roleKey)).limit(1);
+    if (!role) throw new ApiError(404, "ROLE_NOT_FOUND", "The selected role was not found.");
+  }
+  const [current] = await db.select().from(featureFlags).where(eq(featureFlags.key, key)).limit(1);
+  const currentRules = (current?.rules ?? {}) as Record<string, unknown>;
+  const currentRoleVisibility = (currentRules.visibilityByRole ?? {}) as Record<string, boolean>;
+  const nextRules = input.roleKey
+    ? { ...currentRules, visibilityByRole: { ...currentRoleVisibility, [input.roleKey]: input.enabled } }
+    : currentRules;
+  const [updated] = await db.transaction(async (transaction) => {
+    const records = await transaction.insert(featureFlags).values({ key, enabled: input.roleKey ? current?.enabled ?? true : input.enabled, description: APP_MODULES.find((module) => module.key === key)?.description ?? "", rules: nextRules, updatedBy: actor.userId })
+      .onConflictDoUpdate({ target: featureFlags.key, set: { enabled: input.roleKey ? current?.enabled ?? true : input.enabled, rules: nextRules, updatedBy: actor.userId, updatedAt: new Date() } }).returning();
+    await appendAudit(transaction, { actor, action: "admin.module_visibility_updated", entityType: "feature_flag", entityId: key, previousValue: { enabled: current?.enabled ?? true, roleKey: input.roleKey ?? null, roleEnabled: input.roleKey ? currentRoleVisibility[input.roleKey] : undefined }, newValue: { enabled: input.enabled, roleKey: input.roleKey ?? null }, reason: input.reason, requestId: request.requestId, ipAddress: request.ip });
     return records;
   });
   response.json({ data: updated });
