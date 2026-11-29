@@ -134,7 +134,7 @@ export interface EscalationFilters {
   slaState: SlaState | "";
 }
 
-export type EscalationView = "all" | "raised" | "assigned" | "team" | "action" | "analytics";
+export type EscalationView = "all" | "raised" | "assigned" | "team" | "action";
 
 export interface NotificationContract {
   id: string;

@@ -16,7 +16,7 @@ import { IssueAnalyticsPanel } from "./IssueAnalyticsPanel";
 const initialFilters: EscalationFilters = { search: "", status: "", priority: "", tier: "", department: "", clinic: "", slaState: "" };
 const views: { id: EscalationView; label: string }[] = [
   { id: "all", label: "All Escalations" }, { id: "raised", label: "Raised by Me" }, { id: "assigned", label: "Assigned to Me" },
-  { id: "team", label: "My Team" }, { id: "action", label: "Awaiting My Action" }, { id: "analytics", label: "Analytics" },
+  { id: "team", label: "My Team" }, { id: "action", label: "Awaiting My Action" },
 ];
 
 function formatDate(value: string) {
@@ -29,7 +29,7 @@ export function EscalationOverviewPage() {
   const [items, setItems] = useState<Escalation[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [view, setView] = useState<EscalationView>(() => new URLSearchParams(window.location.search).get("tab") === "analytics" ? "analytics" : "all");
+  const [view, setView] = useState<EscalationView>("all");
   const [filters, setFilters] = useState(initialFilters);
   const [sortAscending, setSortAscending] = useState(false);
   const [page, setPage] = useState(1);
@@ -89,6 +89,10 @@ export function EscalationOverviewPage() {
         ].map(({ label, value, icon: Icon, tone }) => <Card key={label} className="flex items-center gap-4 p-4"><span className={`grid size-10 place-items-center rounded-[var(--radius-md)] ${tone}`}><Icon size={19} /></span><div><p className="text-2xl font-semibold tracking-tight text-primary">{value}</p><p className="text-xs font-medium text-muted">{label}</p></div></Card>)}
       </section>
 
+      <section aria-label="Issue analytics" className="rounded-[var(--radius-lg)] border border-default bg-surface p-4 sm:p-5">
+        <IssueAnalyticsPanel />
+      </section>
+
       <Card className="overflow-hidden">
         <div className="border-b border-default px-4 pt-4 sm:px-5">
           <div className="flex gap-1 overflow-x-auto" role="tablist" aria-label="Escalation views">
@@ -96,7 +100,6 @@ export function EscalationOverviewPage() {
           </div>
         </div>
 
-        {view === "analytics" ? <div className="p-4 sm:p-5"><IssueAnalyticsPanel /></div> : <>
         <div className="space-y-3 border-b border-default bg-subtle/50 p-4 sm:p-5">
           <div className="flex flex-col gap-3 lg:flex-row">
             <label className="relative flex-1"><span className="sr-only">Search escalations</span><Search size={17} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" /><input className={`${fieldClass} pl-9`} type="search" value={filters.search} onChange={(event) => setFilters({ ...filters, search: event.target.value })} placeholder="Search ID, ticket, or issue title" /></label>
@@ -127,7 +130,6 @@ export function EscalationOverviewPage() {
           </>
         )}
         <div className="flex flex-col gap-3 border-t border-default px-4 py-3 text-sm text-muted sm:flex-row sm:items-center sm:justify-between sm:px-5"><div className="flex items-center gap-3"><span>{visible.length} record{visible.length === 1 ? "" : "s"}</span>{import.meta.env.VITE_USE_MOCK_AUTH === "true" && <button type="button" className="text-xs font-semibold text-muted underline-offset-4 hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus" onClick={() => { if (window.confirm("Reset all local escalation demo records to the original fictional examples?")) { escalationService.resetDemoData(); void escalationService.listEscalations(employee).then(setItems); setFilters(initialFilters); setView("all"); } }}>Reset demo data</button>}</div><div className="flex items-center gap-2"><Button variant="secondary" disabled={page === 1} onClick={() => setPage((current) => current - 1)}>Previous</Button><span className="px-2">{page} / {pages}</span><Button variant="secondary" disabled={page === pages} onClick={() => setPage((current) => current + 1)}>Next</Button></div></div>
-        </>}
       </Card>
     </div>
   );
