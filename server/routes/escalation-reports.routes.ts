@@ -19,7 +19,7 @@ function issueLabel(row: string[]) {
 }
 
 function areaLabel(value: string) {
-  const labels: Record<string, string> = { pawcare: "Pawcare", nugget: "Nugget", ameyo: "Ameyo", ticket: "Ticketing", clinicsales: "Clinic Sales", clinicops: "Clinic Ops" };
+  const labels: Record<string, string> = { ticket: "On Clinic Sales", clinicsales: "On Clinic Sales", clinicops: "On Clinic Ops" };
   return labels[value.toLowerCase()] ?? (value || "Unspecified");
 }
 
@@ -108,7 +108,9 @@ router.get("/analytics", requirePermission("escalations:view"), async (request, 
   }
   const months = [...monthly].sort(([a], [b]) => a.localeCompare(b)).slice(-6).map(([key, values]) => ({ label: monthNames.format(new Date(`${key}-01T12:00:00+05:30`)), ...values }));
   const byType = countBy(rows, issueLabel);
-  const byArea = countBy(rows, (row) => areaLabel(row[7] ?? ""));
+  const clinicEscalations = rows.filter((row) => (row[3] ?? "").toLowerCase() === "escalation" && ["clinicsales", "clinicops", "ticket"].includes((row[7] ?? "").toLowerCase()));
+  const clinicAreaCounts = countBy(clinicEscalations, (row) => areaLabel(row[7] ?? ""));
+  const byArea = ["On Clinic Sales", "On Clinic Ops"].map((label) => ({ label, value: clinicAreaCounts.find((area) => area.label === label)?.value ?? 0 }));
   const byStatus = countBy(rows, (row) => row[25] ?? "Unspecified");
   const byPriority = countBy(rows, (row) => row[24] ?? "Unspecified");
   const byClinic = countBy(rows.filter((row) => row[14]), (row) => row[14] ?? "").slice(0, 8);
