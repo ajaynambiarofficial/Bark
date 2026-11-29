@@ -314,6 +314,7 @@ export const teamEmailMailbox = pgTable("team_email_mailbox", {
   id: varchar("id", { length: 32 }).primaryKey().default("shared"),
   connectedEmail: varchar("connected_email", { length: 254 }),
   encryptedRefreshToken: text("encrypted_refresh_token"),
+  sheetsEnabled: boolean("sheets_enabled").notNull().default(false),
   oauthStateHash: varchar("oauth_state_hash", { length: 64 }),
   oauthStateExpiresAt: timestamp("oauth_state_expires_at", { withTimezone: true }),
   updatedBy: uuid("updated_by").references(() => users.id),
@@ -386,6 +387,18 @@ export const escalationActivity = pgTable("escalation_activity", {
   reason: text("reason"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [index("escalation_activity_idx").on(table.escalationId, table.createdAt)]);
+
+export const escalationSheetOutbox = pgTable("escalation_sheet_outbox", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  escalationId: uuid("escalation_id").notNull().references(() => escalations.id),
+  activityId: uuid("activity_id").references(() => escalationActivity.id),
+  status: varchar("status", { length: 16 }).notNull().default("pending"),
+  attempts: integer("attempts").notNull().default(0),
+  nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }).notNull().defaultNow(),
+  syncedAt: timestamp("synced_at", { withTimezone: true }),
+  lastError: text("last_error"),
+  ...timestamps,
+}, (table) => [index("escalation_sheet_outbox_pending_idx").on(table.status, table.nextAttemptAt, table.createdAt), uniqueIndex("escalation_sheet_outbox_activity_unique").on(table.activityId)]);
 
 export const escalationOwnershipHistory = pgTable("escalation_ownership_history", {
   id: uuid("id").primaryKey().defaultRandom(),

@@ -2,12 +2,13 @@ import { Router } from "express";
 import { aliasedTable, and, asc, desc, eq, gt, ilike, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../db/client.js";
-import { agentGoals, applicationSettings, assignmentRules, auditEvents, clinicServices, clinics, escalationActivity, escalations, featureFlags, offers, permissions, rolePermissions, roles, services, sessions, slaPolicies, userClinics, userPermissions, users } from "../db/schema.js";
+import { agentGoals, applicationSettings, assignmentRules, auditEvents, clinicServices, clinics, escalationActivity, escalationSheetOutbox, escalations, featureFlags, offers, permissions, rolePermissions, roles, services, sessions, slaPolicies, userClinics, userPermissions, users } from "../db/schema.js";
 import { hashPassword } from "../auth/password.js";
 import { requireClearance, requirePermission } from "../middleware/auth.js";
 import { ApiError } from "../lib/errors.js";
 import { parseBody, parseQuery } from "../lib/validation.js";
 import { appendAudit } from "../services/audit.service.js";
+import { wakeEscalationSheetSync } from "../services/escalation-sheet-sync.service.js";
 
 const router = Router();
 const adminEscalationReporter = aliasedTable(users, "admin_escalation_reporter");
@@ -119,10 +120,12 @@ router.delete("/escalation-dashboard/:id", requirePermission("admin:users"), asy
       .returning({ id: escalations.id, reference: escalations.reference, title: escalations.title });
     const record = records[0];
     if (!record) throw new ApiError(404, "ESCALATION_NOT_FOUND", "The escalation was not found or has already been deleted.");
-    await transaction.insert(escalationActivity).values({ escalationId: id, actorId: actor.userId, action: "deleted", reason: "Deleted by an administrator" });
+    const [activity] = await transaction.insert(escalationActivity).values({ escalationId: id, actorId: actor.userId, action: "deleted", reason: "Deleted by an administrator" }).returning({ id: escalationActivity.id });
+    await transaction.insert(escalationSheetOutbox).values({ escalationId: id, activityId: activity!.id });
     await appendAudit(transaction, { actor, action: "escalation.deleted", entityType: "escalation", entityId: id, previousValue: { reference: record.reference, title: record.title }, newValue: { deletedAt: deletedAt.toISOString() }, reason: "Deleted from the admin escalation dashboard", requestId: request.requestId, ipAddress: request.ip });
     return records;
   });
+  wakeEscalationSheetSync();
   response.json({ data: deleted });
 });
 

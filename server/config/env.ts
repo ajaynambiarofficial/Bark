@@ -21,6 +21,8 @@ const schema = z.object({
   SMTP_USER: z.string().email().optional(),
   SMTP_PASSWORD: z.string().min(1).optional(),
   EMAIL_FROM: z.string().email().optional(),
+  ISSUE_TRACKER_SPREADSHEET_ID: z.string().min(20).optional(),
+  ISSUE_TRACKER_SOURCE: z.enum(["LOCAL", "ONLINE"]).optional(),
   GOD_EMAIL: z.string().email().optional(),
   GOD_PASSWORD: z.string().min(14).optional(),
   LOCAL_AGENT_EMAIL: z.string().email().optional(),
@@ -45,4 +47,6 @@ export const env = {
   isProduction: parsed.data.NODE_ENV === "production",
   emailConfigured: Boolean(parsed.data.SMTP_HOST && parsed.data.SMTP_USER && parsed.data.SMTP_PASSWORD && parsed.data.EMAIL_FROM),
   googleMailConfigured: Boolean(parsed.data.GOOGLE_CLIENT_ID && parsed.data.GOOGLE_CLIENT_SECRET && parsed.data.MAIL_TOKEN_ENCRYPTION_KEY && parsed.data.EMAIL_FROM),
+  issueTrackerSpreadsheetId: parsed.data.ISSUE_TRACKER_SPREADSHEET_ID,
+  issueTrackerSource: parsed.data.ISSUE_TRACKER_SOURCE ?? (parsed.data.NODE_ENV === "production" ? "ONLINE" : "LOCAL"),
 };

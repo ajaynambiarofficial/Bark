@@ -35,6 +35,10 @@ services:
         sync: false
       - key: EMAIL_FROM
         value: barkissuetracker@gmail.com
+      - key: ISSUE_TRACKER_SPREADSHEET_ID
+        value: 1z4aNFe0O5v9DR08NesIVGL8qGbzhbmVDaKs8Zcoh2Yo
+      - key: ISSUE_TRACKER_SOURCE
+        value: ONLINE
       - key: GOD_EMAIL
         sync: false
       - key: GOD_PASSWORD

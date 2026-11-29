@@ -21,6 +21,7 @@ import { teamEmailRouter } from "./routes/team-email.routes.js";
 import { moduleRouter } from "./routes/module.routes.js";
 import { clinicMapRouter } from "./routes/clinic-map.routes.js";
 import { publicRouter } from "./routes/public.routes.js";
+import { escalationReportsRouter } from "./routes/escalation-reports.routes.js";
 import { resolve } from "node:path";
 
 export function createApp() {
@@ -72,6 +73,7 @@ export function createApp() {
   app.use("/api/clinic-map", clinicMapRouter);
   app.use("/api/bookings", bookingRouter);
   app.use("/api/escalations", escalationRouter);
+  app.use("/api/escalation-reports", escalationReportsRouter);
   app.use("/api/calendar", calendarRouter);
   app.use("/api/dashboard", dashboardRouter);
   app.use("/api/catalog", catalogRouter);

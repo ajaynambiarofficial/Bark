@@ -9,6 +9,7 @@ import { appendAudit } from "../services/audit.service.js";
 import { completeMailboxAuthorization, createAuthorizationUrl, disconnectMailbox, mailboxStatus, sendWithGmailApi, storeOAuthState } from "../services/gmail-api.service.js";
 import { env } from "../config/env.js";
 import { roles, teamEmails, users } from "../db/schema.js";
+import { queueAllEscalationSheetRows, wakeEscalationSheetSync } from "../services/escalation-sheet-sync.service.js";
 
 const router = Router();
 const idSchema = z.string().uuid();
@@ -76,14 +77,21 @@ router.get("/google/callback", async (request, response) => {
   if (code && state && !oauthError) {
     try {
       await completeMailboxAuthorization(code, state, actor.userId);
+      if (state.endsWith(".issue-sheet") && !(await mailboxStatus()).sheetsAuthorized) throw new Error("Google did not grant spreadsheet access.");
       await appendAudit(db, { actor, action: "team_email.mailbox_connected", entityType: "team_email_mailbox", entityId: "shared", newValue: { connected: true }, requestId: request.requestId, ipAddress: request.ip });
+      if (state.endsWith(".issue-sheet")) {
+        await queueAllEscalationSheetRows();
+        wakeEscalationSheetSync();
+      }
       result = "connected";
     } catch {
       result = "error";
     }
   }
-  const redirect = new URL("/team-email", env.APP_ORIGIN);
-  redirect.searchParams.set("mailbox", result);
+  const sheetAuthorization = state.endsWith(".issue-sheet");
+  const redirect = new URL(sheetAuthorization ? "/escalations" : "/team-email", env.APP_ORIGIN);
+  redirect.searchParams.set(sheetAuthorization ? "sheetConnection" : "mailbox", result);
+  if (sheetAuthorization) redirect.searchParams.set("tab", "analytics");
   response.redirect(303, redirect.toString());
 });
 

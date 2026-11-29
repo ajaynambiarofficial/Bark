@@ -2,13 +2,14 @@ import { Router } from "express";
 import { aliasedTable, and, asc, desc, eq, gt, ilike, inArray, isNull, lt, or } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../db/client.js";
-import { assignmentRules, clinics, escalationActivity, escalationComments, escalationOwnershipHistory, escalations, notifications, roles, slaPolicies, users } from "../db/schema.js";
+import { assignmentRules, clinics, escalationActivity, escalationComments, escalationOwnershipHistory, escalationSheetOutbox, escalations, notifications, roles, slaPolicies, users } from "../db/schema.js";
 import { escalationStatuses, canTransitionEscalation, requiredPermissionForTier, type EscalationStatus } from "../domain/escalation-policy.js";
 import { requirePermission } from "../middleware/auth.js";
 import { ApiError } from "../lib/errors.js";
 import { parseBody, parseQuery } from "../lib/validation.js";
 import { appendAudit } from "../services/audit.service.js";
 import { sendEscalationUpdateEmail } from "../services/escalation-email.service.js";
+import { wakeEscalationSheetSync } from "../services/escalation-sheet-sync.service.js";
 import type { AuthPrincipal } from "../auth/types.js";
 
 const router = Router();
@@ -94,12 +95,14 @@ router.post("/", requirePermission("escalations:create"), async (request, respon
       reporterId: actor.userId, ownerId: owner.id, originatingDepartment: actor.department, responsibleDepartment: owner.department, assignedTeam: rule.team ?? owner.department, tier: 1, priority: policy.priority, status: "Assigned", slaPolicyId: policy.id, slaDueAt: new Date(now.getTime() + policy.targetMinutes * 60_000),
     }).returning();
     if (!record) throw new ApiError(500, "ESCALATION_CREATE_FAILED", "The escalation could not be created.");
-    await transaction.insert(escalationActivity).values([{ escalationId: record.id, actorId: actor.userId, action: "created", newValue: { status: record.status, priority: record.priority, tier: record.tier } }, { escalationId: record.id, actorId: actor.userId, action: "owner-assigned", newValue: { ownerId: owner.id }, reason: "Configured assignment rule" }]);
+    const events = await transaction.insert(escalationActivity).values([{ escalationId: record.id, actorId: actor.userId, action: "created", newValue: { status: record.status, priority: record.priority, tier: record.tier } }, { escalationId: record.id, actorId: actor.userId, action: "owner-assigned", newValue: { ownerId: owner.id }, reason: "Configured assignment rule" }]).returning({ id: escalationActivity.id });
+    await transaction.insert(escalationSheetOutbox).values(events.map((event) => ({ escalationId: record.id, activityId: event.id })));
     await transaction.insert(escalationOwnershipHistory).values({ escalationId: record.id, ownerId: owner.id, assignedBy: actor.userId, reason: "Configured assignment rule" });
     await transaction.insert(notifications).values({ userId: owner.id, channel: "email", templateKey: "escalation.created", payload: { escalationId: record.id, reference: record.reference } });
     await appendAudit(transaction, { actor, action: "escalation.created", entityType: "escalation", entityId: record.id, newValue: { reference: record.reference, category: record.category, ownerId: owner.id, status: record.status, priority: record.priority, tier: record.tier }, requestId: request.requestId, ipAddress: request.ip });
     return record;
   });
+  wakeEscalationSheetSync();
   void sendEscalationUpdateEmail(created.id, "New escalation raised");
   response.status(201).json({ data: created });
 });
@@ -143,10 +146,12 @@ router.post("/:id/status", requirePermission("escalations:comment"), async (requ
   const [updated] = await db.transaction(async (transaction) => {
     const now = new Date();
     const records = await transaction.update(escalations).set({ status: input.status, resolvedAt: input.status === "Resolved" ? now : input.status === "Reopened" ? null : current.resolvedAt, closedAt: input.status === "Closed" ? now : input.status === "Reopened" ? null : current.closedAt, updatedAt: now }).where(eq(escalations.id, id)).returning();
-    await transaction.insert(escalationActivity).values({ escalationId: id, actorId: actor.userId, action: "status-changed", previousValue: { status: current.status }, newValue: { status: input.status }, reason: input.reason ?? null });
+    const [activity] = await transaction.insert(escalationActivity).values({ escalationId: id, actorId: actor.userId, action: "status-changed", previousValue: { status: current.status }, newValue: { status: input.status }, reason: input.reason ?? null }).returning({ id: escalationActivity.id });
+    await transaction.insert(escalationSheetOutbox).values({ escalationId: id, activityId: activity!.id });
     await appendAudit(transaction, { actor, action: "escalation.status_changed", entityType: "escalation", entityId: id, previousValue: { status: current.status }, newValue: { status: input.status }, reason: input.reason, requestId: request.requestId, ipAddress: request.ip });
     return records;
   });
+  wakeEscalationSheetSync();
   if (input.status === "Resolved") void sendEscalationUpdateEmail(id, "Escalation resolved");
   response.json({ data: updated });
 });
@@ -161,11 +166,13 @@ router.post("/:id/assign", requirePermission("escalations:assign"), async (reque
   const [updated] = await db.transaction(async (transaction) => {
     const records = await transaction.update(escalations).set({ ownerId: owner.id, responsibleDepartment: owner.department, updatedAt: new Date() }).where(eq(escalations.id, id)).returning();
     await transaction.insert(escalationOwnershipHistory).values({ escalationId: id, ownerId: owner.id, assignedBy: actor.userId, reason: input.reason });
-    await transaction.insert(escalationActivity).values({ escalationId: id, actorId: actor.userId, action: "owner-transferred", previousValue: { ownerId: current.ownerId }, newValue: { ownerId: owner.id }, reason: input.reason });
+    const [activity] = await transaction.insert(escalationActivity).values({ escalationId: id, actorId: actor.userId, action: "owner-transferred", previousValue: { ownerId: current.ownerId }, newValue: { ownerId: owner.id }, reason: input.reason }).returning({ id: escalationActivity.id });
+    await transaction.insert(escalationSheetOutbox).values({ escalationId: id, activityId: activity!.id });
     await transaction.insert(notifications).values({ userId: owner.id, channel: "email", templateKey: "escalation.assigned", payload: { escalationId: id, reference: current.reference } });
     await appendAudit(transaction, { actor, action: "escalation.assigned", entityType: "escalation", entityId: id, previousValue: { ownerId: current.ownerId }, newValue: { ownerId: owner.id }, reason: input.reason, requestId: request.requestId, ipAddress: request.ip });
     return records;
   });
+  wakeEscalationSheetSync();
   response.json({ data: updated });
 });
 
@@ -179,10 +186,12 @@ router.post("/:id/tier", requirePermission("escalations:tier:2"), async (request
   if (permission && !actor.permissions.has(permission) && !actor.permissions.has("escalations:manage:any")) throw new ApiError(403, "PERMISSION_DENIED", `You cannot increase an escalation to tier ${input.tier}.`);
   const [updated] = await db.transaction(async (transaction) => {
     const records = await transaction.update(escalations).set({ tier: input.tier, updatedAt: new Date() }).where(eq(escalations.id, id)).returning();
-    await transaction.insert(escalationActivity).values({ escalationId: id, actorId: actor.userId, action: "tier-increased", previousValue: { tier: current.tier }, newValue: { tier: input.tier }, reason: input.reason });
+    const [activity] = await transaction.insert(escalationActivity).values({ escalationId: id, actorId: actor.userId, action: "tier-increased", previousValue: { tier: current.tier }, newValue: { tier: input.tier }, reason: input.reason }).returning({ id: escalationActivity.id });
+    await transaction.insert(escalationSheetOutbox).values({ escalationId: id, activityId: activity!.id });
     await appendAudit(transaction, { actor, action: "escalation.tier_increased", entityType: "escalation", entityId: id, previousValue: { tier: current.tier }, newValue: { tier: input.tier }, reason: input.reason, requestId: request.requestId, ipAddress: request.ip });
     return records;
   });
+  wakeEscalationSheetSync();
   void sendEscalationUpdateEmail(id, `Escalation tier increased to ${input.tier}`);
   response.json({ data: updated });
 });
@@ -195,10 +204,12 @@ router.post("/:id/comments", requirePermission("escalations:comment"), async (re
   const [comment] = await db.transaction(async (transaction) => {
     const records = await transaction.insert(escalationComments).values({ escalationId: id, authorId: actor.userId, body: input.body, visibility: input.visibility }).returning();
     const created = records[0]!;
-    await transaction.insert(escalationActivity).values({ escalationId: id, actorId: actor.userId, action: "comment-added", newValue: { commentId: created.id, visibility: created.visibility } });
+    const [activity] = await transaction.insert(escalationActivity).values({ escalationId: id, actorId: actor.userId, action: "comment-added", newValue: { commentId: created.id, visibility: created.visibility }, reason: input.visibility === "shared" ? "Shared comment added" : "Internal comment added" }).returning({ id: escalationActivity.id });
+    await transaction.insert(escalationSheetOutbox).values({ escalationId: id, activityId: activity!.id });
     await appendAudit(transaction, { actor, action: "escalation.comment_added", entityType: "escalation", entityId: id, newValue: { commentId: created.id, visibility: created.visibility }, requestId: request.requestId, ipAddress: request.ip });
     return records;
   });
+  wakeEscalationSheetSync();
   response.status(201).json({ data: comment });
 });
 

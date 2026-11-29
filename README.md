@@ -15,6 +15,12 @@ Requirements: Node.js 20+, npm, Docker Desktop (or PostgreSQL 16).
 
 Vite proxies `/api` to port 3000 in development. For the old fixture-only login, explicitly set `VITE_USE_MOCK_AUTH=true`; it is never selected implicitly.
 
+## Escalation reporting workbook
+
+The shared [Bark Issue Tracker and Escalation Analytics workbook](https://docs.google.com/spreadsheets/d/1z4aNFe0O5v9DR08NesIVGL8qGbzhbmVDaKs8Zcoh2Yo/edit) has separate Escalations, Feature Requests, and Bugs tabs plus an Activity History tab. The app mirrors current issue details and appends every recorded issue activity. Customer phone fields are not exported, and 10-digit phone sequences in descriptions are masked.
+
+Each app database (local and Render) has its own encrypted Google OAuth connection and writes to the same workbook with a `LOCAL` or `ONLINE` source marker. The Admin connects or reconnects the Bark Google account from **Escalations → Analytics**. This requests the existing Gmail send permission plus Google Sheets spreadsheet access. Google OAuth credentials and `MAIL_TOKEN_ENCRYPTION_KEY` must be configured in that app environment; the local encryption key is generated separately from Render's. Failed Google writes remain in the database outbox and retry automatically after connectivity or authorization is restored.
+
 ## Commands
 
 - `npm run deploy:render` — trigger a Render deploy using `RENDER_DEPLOY_HOOK_URL` from `.env`

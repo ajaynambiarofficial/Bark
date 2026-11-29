@@ -7,6 +7,7 @@ import { teamEmailMailbox } from "../db/schema.js";
 import { logger } from "../lib/logger.js";
 
 const MAIL_SCOPE = "https://www.googleapis.com/auth/gmail.send";
+const SHEETS_SCOPE = "https://www.googleapis.com/auth/spreadsheets";
 const MAILBOX_ID = "shared";
 
 function getOAuthClient() {
@@ -39,12 +40,15 @@ function decrypt(value: string) {
 }
 
 export async function mailboxStatus() {
-  const [mailbox] = await db.select({ connectedEmail: teamEmailMailbox.connectedEmail, encryptedRefreshToken: teamEmailMailbox.encryptedRefreshToken })
+  const [mailbox] = await db.select({ connectedEmail: teamEmailMailbox.connectedEmail, encryptedRefreshToken: teamEmailMailbox.encryptedRefreshToken, sheetsEnabled: teamEmailMailbox.sheetsEnabled })
     .from(teamEmailMailbox).where(eq(teamEmailMailbox.id, MAILBOX_ID)).limit(1);
   return {
     configured: Boolean(env.googleMailConfigured && mailbox?.encryptedRefreshToken),
     connectedEmail: mailbox?.encryptedRefreshToken ? mailbox.connectedEmail : null,
     setupAvailable: env.googleMailConfigured,
+    sheetsReady: Boolean(env.googleMailConfigured && env.issueTrackerSpreadsheetId && mailbox?.encryptedRefreshToken && mailbox.sheetsEnabled),
+    sheetsAuthorized: Boolean(mailbox?.encryptedRefreshToken && mailbox.sheetsEnabled),
+    sheetsConfigured: Boolean(env.googleMailConfigured && env.issueTrackerSpreadsheetId),
   };
 }
 
@@ -53,7 +57,7 @@ export function createAuthorizationUrl(state: string) {
     access_type: "offline",
     prompt: "consent",
     include_granted_scopes: true,
-    scope: ["openid", "email", MAIL_SCOPE],
+    scope: ["openid", "email", MAIL_SCOPE, SHEETS_SCOPE],
     state,
   });
 }
@@ -78,6 +82,7 @@ export async function completeMailboxAuthorization(code: string, state: string, 
   await db.update(teamEmailMailbox).set({
     connectedEmail,
     encryptedRefreshToken: encrypt(tokens.refresh_token),
+    sheetsEnabled: (tokens.scope ?? "").split(/\s+/).includes(SHEETS_SCOPE),
     oauthStateHash: null,
     oauthStateExpiresAt: null,
     updatedBy: actorId,
@@ -86,8 +91,21 @@ export async function completeMailboxAuthorization(code: string, state: string, 
 }
 
 export async function disconnectMailbox() {
-  await db.update(teamEmailMailbox).set({ connectedEmail: null, encryptedRefreshToken: null, oauthStateHash: null, oauthStateExpiresAt: null, updatedAt: new Date() })
+  await db.update(teamEmailMailbox).set({ connectedEmail: null, encryptedRefreshToken: null, sheetsEnabled: false, oauthStateHash: null, oauthStateExpiresAt: null, updatedAt: new Date() })
     .where(eq(teamEmailMailbox.id, MAILBOX_ID));
+}
+
+export async function getGoogleSheetsAccessToken() {
+  const [mailbox] = await db.select({ encryptedRefreshToken: teamEmailMailbox.encryptedRefreshToken, sheetsEnabled: teamEmailMailbox.sheetsEnabled })
+    .from(teamEmailMailbox).where(eq(teamEmailMailbox.id, MAILBOX_ID)).limit(1);
+  if (!env.issueTrackerSpreadsheetId || !mailbox?.encryptedRefreshToken || !mailbox.sheetsEnabled) {
+    throw new Error("Connect Google Sheets from the Escalation Analytics tab first.");
+  }
+  const client = getOAuthClient();
+  client.setCredentials({ refresh_token: decrypt(mailbox.encryptedRefreshToken) });
+  const accessToken = await client.getAccessToken();
+  if (!accessToken.token) throw new Error("Google did not provide a Sheets access token.");
+  return accessToken.token;
 }
 
 export async function sendWithGmailApi(input: {
