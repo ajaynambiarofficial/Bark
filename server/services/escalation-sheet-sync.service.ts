@@ -70,6 +70,7 @@ function issueTab(issueType: string, subtype: string) {
 function escalationAreaTab(category: string) {
   const tabs: Record<string, string> = {
     pawcare: "Pawcare",
+    clinicsales: "Clinic",
     clinicops: "Clinic",
     ameyo: "Ameyo",
     nugget: "Nugget",

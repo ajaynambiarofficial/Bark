@@ -135,7 +135,7 @@ async function seed() {
       if (service && activeClinics.length) await db.insert(clinicServices).values(activeClinics.map(({ id }) => ({ clinicId: id, serviceId: service.id }))).onConflictDoNothing();
     }
     if (godUserId) {
-      for (const category of ["pawcare", "nugget", "ameyo", "ticket", "clinicops"]) {
+      for (const category of ["pawcare", "nugget", "ameyo", "ticket", "clinicsales", "clinicops"]) {
         const [rule] = await db.select().from(assignmentRules).where(eq(assignmentRules.category, category)).limit(1);
         if (rule) {
           await db.update(assignmentRules).set({ ownerId: godUserId, clinicId: null, team: "Central Management", active: true, updatedAt: new Date() }).where(eq(assignmentRules.id, rule.id));

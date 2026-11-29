@@ -136,5 +136,5 @@ export function EscalationOverviewPage() {
 }
 
 function categoryDefinitionsLabel(category: Escalation["category"]) {
-  return category === "clinicops" ? "ClinicOps" : category === "pawcare" ? "PawCare" : category.charAt(0).toUpperCase() + category.slice(1);
+  return category === "clinicops" ? "Clinic Ops" : category === "clinicsales" ? "Clinic Sales" : category === "pawcare" ? "PawCare" : category.charAt(0).toUpperCase() + category.slice(1);
 }

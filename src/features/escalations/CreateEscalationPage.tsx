@@ -5,7 +5,7 @@ import { useAuth } from "../../auth/AuthContext";
 import { mockEmployees } from "../../data/employees";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
-import { acceptedAttachmentTypes, categoryDefinitions, clinics, formatSlaTarget, getSlaPolicy, MAX_ATTACHMENT_BYTES, routingOwnerIds } from "./escalation.config";
+import { acceptedAttachmentTypes, categoryDefinitions, clinics, formatSlaTarget, getSlaPolicy, MAX_ATTACHMENT_BYTES, routingOwnerIds, selectableCategories } from "./escalation.config";
 import { escalationService } from "./escalation.service";
 import { canCreateEscalation } from "./escalation.permissions";
 import type { AttachmentMetadata, CreateEscalationInput, EscalationCategory, IssueType, ReferenceType } from "./escalation.types";
@@ -47,6 +47,7 @@ type SpeechRecognitionConstructor = new () => SpeechRecognitionLike;
 type SpeechWindow = Window & { SpeechRecognition?: SpeechRecognitionConstructor; webkitSpeechRecognition?: SpeechRecognitionConstructor };
 
 const emptyForm: FormState = { issueType: "escalation", referenceType: "customer", category: "", module: "", channel: "", clinic: "", service: "", issueSubtype: "", customIssue: "", title: "", description: "", linkedTicketId: "", customerPhone: "", appointmentId: "" };
+const isCustomIssue = (value: string) => value === "Other / Not Listed" || value === "Others";
 
 function formatBytes(bytes: number) {
   return bytes < 1024 * 1024 ? `${Math.ceil(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
@@ -170,7 +171,7 @@ export function CreateEscalationPage() {
   };
 
   const selectIssue = (value: string) => {
-    setForm((current) => ({ ...current, issueSubtype: value, customIssue: value === "Other / Not Listed" ? current.customIssue : "", title: titleEdited ? current.title : value }));
+    setForm((current) => ({ ...current, issueSubtype: value, customIssue: isCustomIssue(value) ? current.customIssue : "", title: titleEdited ? current.title : value }));
     setErrors((current) => ({ ...current, issueSubtype: "" }));
   };
 
@@ -190,7 +191,7 @@ export function CreateEscalationPage() {
     if (form.category === "clinicops" && !form.clinic) next.clinic = "Choose the clinic involved.";
     if (category?.parents && !parentValue) next.parent = `Choose ${category.parentLabel?.toLowerCase()}.`;
     if (!form.issueSubtype) next.issueSubtype = "Choose the issue that best matches the problem.";
-    if (form.issueSubtype === "Other / Not Listed" && !form.customIssue.trim()) next.customIssue = "Describe the issue that is not listed.";
+    if (isCustomIssue(form.issueSubtype) && !form.customIssue.trim()) next.customIssue = "Describe the issue that is not listed.";
     if (!form.title.trim()) next.title = "Enter a short issue title.";
     if (form.referenceType === "customer") {
       if (!/^[A-Z0-9-]{4,30}$/.test(form.linkedTicketId.replace(/\s+/g, "").toUpperCase())) next.linkedTicketId = "Enter a valid ticket ID using letters, numbers, or hyphens.";
@@ -242,15 +243,15 @@ export function CreateEscalationPage() {
         </Card>
 
         <Card className="p-5 sm:p-6">
-          <h2 className="font-semibold text-primary">Tool or operational area <span className="text-error">*</span></h2><p className="mt-1 text-sm text-secondary">Your selection controls the issue fields, route, priority, and response target.</p>
-          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">{Object.values(categoryDefinitions).map((option) => { const Icon = option.icon; return <button key={option.id} type="button" aria-pressed={form.category === option.id} onClick={() => selectCategory(option.id)} className={`min-h-28 rounded-[var(--radius-md)] border p-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${form.category === option.id ? "border-brand bg-brand-soft" : "border-default bg-surface hover:bg-hover"}`}><Icon size={20} className={form.category === option.id ? "text-brand-strong" : "text-muted"} /><span className="mt-3 block text-sm font-semibold text-primary">{option.name}</span><span className="mt-1 block text-xs leading-4 text-muted">{option.description}</span></button>; })}</div>
+          <h2 className="font-semibold text-primary">Clinic issue area <span className="text-error">*</span></h2><p className="mt-1 text-sm text-secondary">Choose Clinic Sales or Clinic Ops, then select the issue.</p>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">{selectableCategories.map((id) => { const option = categoryDefinitions[id]; const Icon = option.icon; return <button key={option.id} type="button" aria-pressed={form.category === option.id} onClick={() => selectCategory(option.id)} className={`min-h-28 rounded-[var(--radius-md)] border p-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${form.category === option.id ? "border-brand bg-brand-soft" : "border-default bg-surface hover:bg-hover"}`}><Icon size={20} className={form.category === option.id ? "text-brand-strong" : "text-muted"} /><span className="mt-3 block text-sm font-semibold text-primary">{option.name}</span><span className="mt-1 block text-xs leading-4 text-muted">{option.description}</span></button>; })}</div>
           {errors.category && <p role="alert" className="mt-2 text-sm text-error">{errors.category}</p>}
 
           {category && <div className="mt-6 grid gap-4 sm:grid-cols-2">
             {form.category === "clinicops" && <Field label="Clinic" required error={errors.clinic}><select className={fieldClass} value={form.clinic} onChange={(event) => setValue("clinic", event.target.value)}><option value="">Select clinic</option>{clinics.map((clinic) => <option key={clinic}>{clinic}</option>)}</select></Field>}
             {category.parents && <Field label={category.parentLabel ?? "Area"} required error={errors.parent}><select className={fieldClass} value={parentValue} onChange={(event) => selectParent(event.target.value)}><option value="">Select {category.parentLabel?.toLowerCase()}</option>{Object.keys(category.parents).map((parent) => <option key={parent}>{parent}</option>)}</select></Field>}
             <Field label="Issue" required error={errors.issueSubtype}><select className={fieldClass} disabled={Boolean(category.parents && !parentValue)} value={form.issueSubtype} onChange={(event) => selectIssue(event.target.value)}><option value="">Select issue</option>{issueOptions.map((issue) => <option key={issue}>{issue}</option>)}{form.category === "clinicops" && <option>Other / Not Listed</option>}</select></Field>
-            {form.issueSubtype === "Other / Not Listed" && <Field label="Custom issue description" required error={errors.customIssue}><input className={fieldClass} value={form.customIssue} onChange={(event) => setValue("customIssue", event.target.value)} /></Field>}
+            {isCustomIssue(form.issueSubtype) && <Field label="Custom issue description" required error={errors.customIssue}><input className={fieldClass} value={form.customIssue} onChange={(event) => setValue("customIssue", event.target.value)} /></Field>}
           </div>}
         </Card>
 

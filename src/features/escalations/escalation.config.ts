@@ -1,4 +1,4 @@
-import { Building2, Headphones, PawPrint, Stethoscope, TicketCheck } from "lucide-react";
+import { Briefcase, Building2, Headphones, PawPrint, Stethoscope, TicketCheck } from "lucide-react";
 import type { EscalationCategory, EscalationPriority, EscalationStatus, IssueType } from "./escalation.types";
 
 export interface CategoryDefinition {
@@ -49,8 +49,13 @@ export const categoryDefinitions: Record<EscalationCategory, CategoryDefinition>
       "Confirmation Calling": ["Confirmation call not logged", "Wrong appointment confirmed", "Ticket not closed after confirmation"],
     },
   },
+  clinicsales: {
+    id: "clinicsales", name: "Clinic Sales", description: "Customer, pricing, offer, and booking issues", icon: Briefcase,
+    responsibleDepartment: "Sales Leadership", assignedTeam: "Clinic Sales Team",
+    issues: ["Wrong price pitched", "Wrong offer", "Incorrect service description", "Rude to customer on call", "Wrong type of appointment", "Wrong clinic booked", "Wrong service booked", "Wrong time/date booked", "Others"],
+  },
   clinicops: {
-    id: "clinicops", name: "ClinicOps", description: "Clinic services and appointments", icon: Stethoscope,
+    id: "clinicops", name: "Clinic Ops", description: "Clinic services and appointments", icon: Stethoscope,
     parentLabel: "Service", responsibleDepartment: "Clinic Operations", assignedTeam: "Clinic Operations Team",
     parents: {
       "Vet Consultation": ["Long waiting time at clinic", "Groomer took leave — appointment cancelled", "Roster not updated — slots not showing in PawCare", "Clinic cancelled appointment without informing customer", "Customer visited but invoice not generated", "Bad service experience reported by customer"],
@@ -61,13 +66,15 @@ export const categoryDefinitions: Record<EscalationCategory, CategoryDefinition>
   },
 };
 
+export const selectableCategories: EscalationCategory[] = ["clinicsales", "clinicops"];
+
 export const slaPolicy: Record<IssueType, Partial<Record<EscalationCategory, { priority: EscalationPriority; minutes: number }>>> = {
   standard: {
     pawcare: { priority: "Standard", minutes: 1440 }, nugget: { priority: "Standard", minutes: 1440 },
-    ameyo: { priority: "Standard", minutes: 1440 }, ticket: { priority: "Standard", minutes: 1440 }, clinicops: { priority: "Standard", minutes: 1440 },
+    ameyo: { priority: "Standard", minutes: 1440 }, ticket: { priority: "Standard", minutes: 1440 }, clinicsales: { priority: "Standard", minutes: 1440 }, clinicops: { priority: "Standard", minutes: 1440 },
   },
   escalation: {
-    clinicops: { priority: "P1", minutes: 30 }, pawcare: { priority: "P2", minutes: 60 },
+    clinicops: { priority: "P1", minutes: 30 }, clinicsales: { priority: "P1", minutes: 30 }, pawcare: { priority: "P2", minutes: 60 },
     ameyo: { priority: "P2", minutes: 60 }, nugget: { priority: "P3", minutes: 120 }, ticket: { priority: "P3", minutes: 120 },
   },
 };
@@ -92,6 +99,7 @@ export const routingOwnerIds: Record<EscalationCategory, string> = {
   ameyo: "emp-sales-manager-001",
   ticket: "emp-sales-lead-001",
   clinicops: "emp-clinic-manager-001",
+  clinicsales: "emp-sales-lead-001",
 };
 
 export function getSlaPolicy(issueType: IssueType, category: EscalationCategory) {

@@ -17,13 +17,17 @@ const ownerUsers = aliasedTable(users, "escalation_owner");
 const reporterRoles = aliasedTable(roles, "escalation_reporter_role");
 const ownerRoles = aliasedTable(roles, "escalation_owner_role");
 const uuid = z.string().uuid();
-const categories = ["pawcare", "nugget", "ameyo", "ticket", "clinicops"] as const;
+const categories = ["pawcare", "nugget", "ameyo", "ticket", "clinicsales", "clinicops"] as const;
 const listSchema = z.object({ search: z.string().trim().max(120).optional(), status: z.enum(escalationStatuses).optional(), category: z.enum(categories).optional(), tier: z.coerce.number().int().min(1).max(3).optional(), clinicId: uuid.optional(), from: z.coerce.date().optional(), to: z.coerce.date().optional(), limit: z.coerce.number().int().min(1).max(100).default(30), offset: z.coerce.number().int().min(0).default(0) });
 const createSchema = z.object({
   issueType: z.enum(["standard", "escalation"]), referenceType: z.enum(["customer", "internal"]), title: z.string().trim().min(3).max(220), description: z.string().trim().min(10).max(10_000), category: z.enum(categories),
   issueSubtype: z.string().trim().min(2).max(180), customIssue: z.string().trim().max(1000).optional(), module: z.string().trim().max(100).optional(), channel: z.string().trim().max(100).optional(), service: z.string().trim().max(160).optional(),
   linkedTicketId: z.string().trim().max(80).optional(), customerPhone: z.string().trim().regex(/^\d{10}$/).optional(), appointmentId: z.string().trim().max(80).optional(), clinicId: uuid.optional(),
   attachments: z.array(z.object({ name: z.string().trim().min(1).max(255), size: z.number().int().min(0).max(8 * 1024 * 1024), type: z.string().trim().min(1).max(128) })).max(10).default([]),
+}).superRefine((input, context) => {
+  if (input.category === "clinicsales" && input.issueSubtype === "Others" && !input.customIssue?.trim()) {
+    context.addIssue({ code: "custom", path: ["customIssue"], message: "Describe the issue that is not listed." });
+  }
 });
 const statusSchema = z.object({ status: z.enum(escalationStatuses), reason: z.string().trim().max(2000).optional() });
 const assignSchema = z.object({ ownerId: uuid, reason: z.string().trim().min(3).max(1000) });
@@ -82,7 +86,12 @@ router.post("/", requirePermission("escalations:create"), async (request, respon
 
   const [policy] = await db.select().from(slaPolicies).where(and(eq(slaPolicies.active, true), eq(slaPolicies.issueType, input.issueType), or(eq(slaPolicies.category, input.category), isNull(slaPolicies.category)))).orderBy(asc(slaPolicies.targetMinutes)).limit(1);
   if (!policy) throw new ApiError(422, "SLA_POLICY_MISSING", "No active SLA policy is configured for this issue.");
-  const [rule] = await db.select().from(assignmentRules).where(and(eq(assignmentRules.active, true), eq(assignmentRules.category, input.category), ...(input.clinicId ? [or(eq(assignmentRules.clinicId, input.clinicId), isNull(assignmentRules.clinicId))!] : [isNull(assignmentRules.clinicId)]))).orderBy(asc(assignmentRules.priority)).limit(1);
+  const clinicRuleScope = input.clinicId ? or(eq(assignmentRules.clinicId, input.clinicId), isNull(assignmentRules.clinicId))! : isNull(assignmentRules.clinicId);
+  const [categoryRule] = await db.select().from(assignmentRules).where(and(eq(assignmentRules.active, true), eq(assignmentRules.category, input.category), clinicRuleScope)).orderBy(asc(assignmentRules.priority)).limit(1);
+  const [salesFallbackRule] = !categoryRule && input.category === "clinicsales"
+    ? await db.select().from(assignmentRules).where(and(eq(assignmentRules.active, true), eq(assignmentRules.category, "ticket"), clinicRuleScope)).orderBy(asc(assignmentRules.priority)).limit(1)
+    : [];
+  const rule = categoryRule ?? salesFallbackRule;
   if (!rule?.ownerId) throw new ApiError(422, "ASSIGNMENT_RULE_MISSING", "No accountable owner is configured for this category.");
 
   const [owner] = await db.select({ id: users.id, department: users.department }).from(users).where(and(eq(users.id, rule.ownerId), eq(users.accountStatus, "active"))).limit(1);

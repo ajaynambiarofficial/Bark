@@ -2,7 +2,7 @@ import type { Employee, EmployeeRole } from "../../types/auth";
 
 export type IssueType = "standard" | "escalation";
 export type ReferenceType = "customer" | "internal";
-export type EscalationCategory = "pawcare" | "nugget" | "ameyo" | "ticket" | "clinicops";
+export type EscalationCategory = "pawcare" | "nugget" | "ameyo" | "ticket" | "clinicsales" | "clinicops";
 export type EscalationPriority = "Standard" | "P1" | "P2" | "P3";
 export type EscalationTier = 1 | 2 | 3;
 export type EscalationStatus = "New" | "Assigned" | "In Progress" | "Awaiting Response" | "Resolved" | "Closed" | "Reopened";

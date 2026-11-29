@@ -79,9 +79,9 @@ export const escalationService = {
     const definition = categoryDefinitions[input.category];
     const parent = input.module ?? input.channel ?? input.service;
     const validIssues = definition.issues ?? (parent ? definition.parents?.[parent] ?? [] : []);
-    const customClinicIssue = input.category === "clinicops" && input.issueSubtype === "Other / Not Listed" && Boolean(input.customIssue?.trim());
+    const customClinicIssue = (input.category === "clinicops" && input.issueSubtype === "Other / Not Listed" || input.category === "clinicsales" && input.issueSubtype === "Others") && Boolean(input.customIssue?.trim());
     if ((!validIssues.includes(input.issueSubtype) && !customClinicIssue) || (definition.parents && !parent)) throw new Error("The selected issue does not match its category configuration.");
-    if (input.category === "clinicops" && !input.clinic) throw new Error("A clinic is required for ClinicOps issues.");
+    if (input.category === "clinicops" && !input.clinic) throw new Error("A clinic is required for Clinic Ops issues.");
     if (input.referenceType === "customer") {
       if (!input.linkedTicketId || !/^[A-Z0-9-]{4,30}$/.test(input.linkedTicketId.replace(/\s+/g, "").toUpperCase())) throw new Error("A valid linked ticket ID is required.");
       if (!input.customerPhone || !/^\d{10}$/.test(input.customerPhone)) throw new Error("A valid 10-digit customer phone is required.");

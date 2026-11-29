@@ -19,7 +19,7 @@ function issueLabel(row: string[]) {
 }
 
 function areaLabel(value: string) {
-  const labels: Record<string, string> = { pawcare: "Pawcare", nugget: "Nugget", ameyo: "Ameyo", ticket: "Ticketing", clinicops: "Clinic operations" };
+  const labels: Record<string, string> = { pawcare: "Pawcare", nugget: "Nugget", ameyo: "Ameyo", ticket: "Ticketing", clinicsales: "Clinic Sales", clinicops: "Clinic Ops" };
   return labels[value.toLowerCase()] ?? (value || "Unspecified");
 }
 
