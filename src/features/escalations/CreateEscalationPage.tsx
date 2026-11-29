@@ -2,10 +2,9 @@ import { ArrowLeft, CheckCircle2, FileText, Info, Mic, MicOff, Paperclip, Shield
 import { useMemo, useRef, useState, useEffect, type DragEvent, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { useAuth } from "../../auth/AuthContext";
-import { mockEmployees } from "../../data/employees";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
-import { acceptedAttachmentTypes, categoryDefinitions, clinics, formatSlaTarget, getSlaPolicy, MAX_ATTACHMENT_BYTES, routingOwnerIds, selectableCategories } from "./escalation.config";
+import { acceptedAttachmentTypes, categoryDefinitions, clinics, MAX_ATTACHMENT_BYTES, selectableCategories } from "./escalation.config";
 import { escalationService } from "./escalation.service";
 import { canCreateEscalation } from "./escalation.permissions";
 import type { AttachmentMetadata, CreateEscalationInput, EscalationCategory, IssueType, ReferenceType } from "./escalation.types";
@@ -108,9 +107,6 @@ export function CreateEscalationPage() {
   const category = form.category ? categoryDefinitions[form.category] : null;
   const parentValue = form.category === "pawcare" ? form.module : form.category === "ticket" ? form.channel : form.category === "clinicops" ? form.service : "";
   const issueOptions = category?.issues ?? (parentValue ? category?.parents?.[parentValue] ?? [] : []);
-  const selectedPolicy = form.category ? getSlaPolicy(form.issueType, form.category) : null;
-  const selectedCategory = form.category;
-  const routingOwner = selectedCategory ? mockEmployees.find((candidate) => candidate.id === routingOwnerIds[selectedCategory]) : undefined;
   const allowed = canCreateEscalation(employee);
 
   const setValue = <K extends keyof FormState>(key: K, value: FormState[K]) => {
@@ -277,8 +273,6 @@ export function CreateEscalationPage() {
           {attachments.length > 0 && <ul className="mt-3 space-y-2">{attachments.map((file) => <li key={file.id} className="flex items-center justify-between gap-3 rounded-[var(--radius-md)] border border-default p-3"><span className="flex min-w-0 items-center gap-3"><FileText size={18} className="shrink-0 text-muted" /><span className="min-w-0"><span className="block truncate text-sm font-semibold text-primary">{file.name}</span><span className="text-xs text-muted">{formatBytes(file.size)}</span></span></span><button type="button" onClick={() => setAttachments((current) => current.filter((item) => item.id !== file.id))} className="grid size-10 place-items-center rounded-lg text-muted hover:bg-hover hover:text-error focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus" aria-label={`Remove ${file.name}`}><Trash2 size={17} /></button></li>)}</ul>}
         </Card>
 
-        <Card className="overflow-hidden"><div className="border-b border-default p-5 sm:p-6"><h2 className="font-semibold text-primary">Routing and SLA preview</h2><p className="mt-1 text-sm text-secondary">Legacy defaults for this frontend demonstration.</p></div>{form.category && selectedPolicy && routingOwner ? <dl className="grid gap-px bg-default sm:grid-cols-3"><Preview term="Accountable owner" value={routingOwner.displayName} detail={`${categoryDefinitions[form.category].assignedTeam} · Tier 1`} /><Preview term="Priority" value={selectedPolicy.priority} detail={form.issueType === "standard" ? "Standard operational tracking" : "Based on selected category"} /><Preview term="Target response SLA" value={formatSlaTarget(selectedPolicy.minutes)} detail="Legacy default, not a resolution SLA" /></dl> : <p className="p-6 text-sm text-muted">Choose a tool or operational area to preview routing and SLA.</p>}</Card>
-
         {errors.submit && <p role="alert" className="rounded-[var(--radius-md)] border border-error-border bg-error-soft p-4 text-sm text-error">{errors.submit}</p>}
         {success && <p role="status" className="flex items-center gap-2 rounded-[var(--radius-md)] bg-success-soft p-4 text-sm font-semibold text-success"><CheckCircle2 size={18} />{success}</p>}
         <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end"><Button variant="secondary" onClick={() => navigate("/escalations")}>Cancel</Button><Button type="submit" disabled={!allowed || pending || isListening} icon={pending ? <span className="size-4 animate-spin rounded-full border-2 border-current border-r-transparent motion-reduce:animate-none" /> : <CheckCircle2 size={17} />}>{pending ? "Creating…" : isListening ? "Stop dictation to submit" : `Create ${form.issueType === "standard" ? "Issue" : "Escalation"}`}</Button></div>
@@ -292,6 +286,3 @@ function Field({ label, required, error, hint, children }: { label: string; requ
   return <label className="block"><span className={labelClass}>{label}{required && <span className="text-error"> *</span>}</span>{children}{hint && <span className="mt-1 block text-xs text-muted">{hint}</span>}{error && <span role="alert" className="mt-1 block text-sm text-error">{error}</span>}</label>;
 }
 
-function Preview({ term, value, detail }: { term: string; value: string; detail: string }) {
-  return <div className="bg-surface p-5"><dt className="text-xs font-semibold uppercase tracking-wide text-muted">{term}</dt><dd className="mt-2 text-lg font-semibold text-primary">{value}</dd><p className="mt-1 text-xs text-secondary">{detail}</p></div>;
-}
