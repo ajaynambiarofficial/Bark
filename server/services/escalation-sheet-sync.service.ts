@@ -8,7 +8,7 @@ import { getGoogleSheetsAccessToken } from "./gmail-api.service.js";
 
 const SHEET_ID = env.issueTrackerSpreadsheetId;
 const source = env.issueTrackerSource;
-const issueTabs = ["Escalations", "Feature Requests", "Bugs"] as const;
+const issueTabs = ["Escalations Only", "Pawcare", "Clinic", "Ameyo", "Nugget", "Ticketing", "Feature Requests", "Bugs", "Activity History"] as const;
 const running = { value: false };
 
 type SheetIssue = {
@@ -63,8 +63,19 @@ type SheetActivity = {
 };
 
 function issueTab(issueType: string, subtype: string) {
-  if (issueType === "escalation") return "Escalations";
+  if (issueType === "escalation") return "Escalations Only";
   return subtype.toLowerCase().includes("feature") ? "Feature Requests" : "Bugs";
+}
+
+function escalationAreaTab(category: string) {
+  const tabs: Record<string, string> = {
+    pawcare: "Pawcare",
+    clinicops: "Clinic",
+    ameyo: "Ameyo",
+    nugget: "Nugget",
+    ticket: "Ticketing",
+  };
+  return tabs[category.toLowerCase()] ?? "Clinic";
 }
 
 function compositeId(id: string) {
@@ -183,12 +194,16 @@ async function loadActivity(activityId: string): Promise<{ activity: SheetActivi
 }
 
 async function upsertIssue(issue: SheetIssue, token: string) {
-  const tab = issueTab(issue.issueType, issue.issueSubtype);
   const id = compositeId(issue.id);
-  const rowNumber = await findRow(tab, id, token);
   const row = issueValues(issue);
-  if (rowNumber) await updateRow(tab, rowNumber, row, token);
-  else await appendRow(tab, row, token);
+  const tabs = issue.issueType === "escalation"
+    ? [issueTab(issue.issueType, issue.issueSubtype), escalationAreaTab(issue.category)]
+    : [issueTab(issue.issueType, issue.issueSubtype)];
+  for (const tab of tabs) {
+    const rowNumber = await findRow(tab, id, token);
+    if (rowNumber) await updateRow(tab, rowNumber, row, token);
+    else await appendRow(tab, row, token);
+  }
 }
 
 async function appendActivity(issue: SheetIssue, activity: SheetActivity, token: string) {
@@ -270,7 +285,7 @@ export async function processPendingEscalationSheetRows() {
 export async function readEscalationSheetRows() {
   const token = await getGoogleSheetsAccessToken();
   const [escalationsRows, featureRows, bugRows] = await Promise.all([
-    readRows("'Escalations'!A2:AL", token),
+    readRows("'Escalations Only'!A2:AL", token),
     readRows("'Feature Requests'!A2:AL", token),
     readRows("'Bugs'!A2:AL", token),
   ]);
