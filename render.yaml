@@ -39,6 +39,8 @@ services:
         value: 1z4aNFe0O5v9DR08NesIVGL8qGbzhbmVDaKs8Zcoh2Yo
       - key: ISSUE_TRACKER_SOURCE
         value: ONLINE
+      - key: PRICING_SPREADSHEET_ID
+        value: 1rf9G4Nx74hJrKLmpI-SiYE8juJAeULZ1BM2wfaJJKA0
       - key: GOD_EMAIL
         sync: false
       - key: GOD_PASSWORD

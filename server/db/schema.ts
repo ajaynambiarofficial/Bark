@@ -465,6 +465,16 @@ export const notificationTemplates = pgTable("notification_templates", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+export const catalogSyncState = pgTable("catalog_sync_state", {
+  sku: varchar("sku", { length: 80 }).primaryKey(),
+  sheetName: varchar("sheet_name", { length: 80 }).notNull(),
+  sheetRow: integer("sheet_row").notNull(),
+  syncedSnapshot: jsonb("synced_snapshot").$type<Record<string, unknown>>().notNull().default({}),
+  lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }).notNull().defaultNow(),
+  lastError: text("last_error"),
+  ...timestamps,
+});
+
 export const auditEvents = pgTable("audit_events", {
   id: uuid("id").primaryKey().defaultRandom(),
   actorId: uuid("actor_id").references(() => users.id),

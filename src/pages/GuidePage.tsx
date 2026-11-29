@@ -20,9 +20,6 @@ interface WellnessItem {
   perk?: string;
 }
 interface WellnessGroup { group: string; note: string; items: WellnessItem[] }
-interface GroomingItem { name: string; audience: string; price: number }
-interface GroomingGroup { group: string; note: string; bestseller?: boolean; items: GroomingItem[] }
-interface SubscriptionTable { group: string; savings: string; columns: string[]; rows: string[][] }
 interface ConsultationReference { name: string; desc: string }
 interface GroomingGuideline { icon: string; title: string; points: string[] }
 interface Clinic {
@@ -34,8 +31,6 @@ interface CatalogService { id: string; sku: string; name: string; category: stri
 interface ApiEnvelope<T> { data: T; error?: { message?: string } }
 
 const wellnessGroups = guideData.WELLNESS_PACKAGES as WellnessGroup[];
-const groomingGroups = guideData.GROOMING_PACKAGE_CARDS as GroomingGroup[];
-const subscriptionTables = guideData.SUBSCRIPTION_TABLES as SubscriptionTable[];
 const consultationReferences = guideData.CONSULTATION_PRICES as ConsultationReference[];
 const groomingGuidelines = guideData.GROOMING_GUIDELINES as GroomingGuideline[];
 const clinics = guideData.CLINIC_POC as Clinic[];
@@ -104,25 +99,41 @@ function WellnessPackages({ query }: { query: string }) {
 }
 
 function GroomingPackages({ query }: { query: string }) {
-  const groups = groomingGroups.map((group) => {
-    const groupMatch = matches(query, group.group, group.note);
-    const items = query && !groupMatch ? group.items.filter((item) => matches(query, item.name, item.audience, item.price)) : group.items;
-    return { ...group, items };
-  }).filter((group) => group.items.length > 0);
-  const tables = subscriptionTables.filter((table) => matches(query, table.group, table.savings, table.rows.flat().join(" ")));
-  if (!groups.length && !tables.length) return <EmptyState title="No packages match" description="Try another search term or clear the search." />;
+  const [catalog, setCatalog] = useState<CatalogService[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let active = true;
+    void fetch(`${apiBase}/catalog/services`, { credentials: "include" })
+      .then(async (response) => {
+        const body = await response.json().catch(() => null) as ApiEnvelope<CatalogService[]> | null;
+        if (!response.ok) throw new Error(body?.error?.message ?? "The service catalog could not be loaded.");
+        if (active) setCatalog(body?.data ?? []);
+      })
+      .catch((caught) => { if (active) setError(caught instanceof Error ? caught.message : "The service catalog could not be loaded."); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, []);
+  const groomingServices = catalog.filter((service) => service.sku.startsWith("NSGR") || service.sku.startsWith("BARK-GROOM-") || /groom|bath|express|trim|add-on/i.test(service.category));
+  const packageServices = groomingServices.filter((service) => service.sku.startsWith("GROOM-PKG-") || service.category === "Grooming Subscription");
+  const regularServices = groomingServices.filter((service) => !packageServices.includes(service));
+  const groups = [...new Set(regularServices.map((service) => service.category))].sort((a, b) => a.localeCompare(b)).map((group) => ({ group, items: regularServices.filter((service) => service.category === group && matches(query, service.name, service.sku, service.category)) })).filter((group) => group.items.length);
+  const subscriptions = packageServices.filter((service) => matches(query, service.name, service.sku, String(service.metadata.availability ?? ""), String(service.metadata.petType ?? "")));
+  if (loading) return <Card className="p-8 text-center text-sm text-secondary">Loading the service catalog…</Card>;
+  if (error) return <Card className="p-5 text-sm text-error">{error}</Card>;
+  if (!groups.length && !subscriptions.length) return <EmptyState title="No packages match" description="Try another search term or clear the search." />;
   return (
     <div className="space-y-5">
-      {groups.map((group) => <section key={group.group} className="space-y-3"><div className="flex items-start justify-between gap-3"><div><h3 className="text-base font-semibold text-primary">{group.group}{group.bestseller && <span className="ml-2 rounded-full bg-warning-soft px-2 py-1 align-middle text-[10px] font-semibold text-warning">Bestseller</span>}</h3><p className="mt-1 text-sm text-secondary">{group.note}</p></div></div><div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{group.items.map((item, index) => <div key={`${item.name}-${item.audience}-${index}`} className="flex min-h-20 items-center justify-between gap-3 rounded-[var(--radius-md)] border border-default bg-elevated p-4"><div className="min-w-0"><p className="text-sm font-semibold text-primary">{item.name}</p><p className="mt-1 text-xs text-muted">{item.audience}</p></div><span className="shrink-0 text-sm font-bold text-primary">{rupees(item.price)}</span></div>)}</div></section>)}
-      {!!tables.length && <section className="space-y-3"><div><h3 className="text-base font-semibold text-primary">Grooming subscriptions</h3><p className="mt-1 text-sm text-secondary">Session bundles are available for weekday and anyday appointments.</p></div><div className="grid gap-4 xl:grid-cols-2">{tables.map((table) => <Card key={table.group} className="overflow-hidden"><div className="flex items-center justify-between gap-2 border-b border-default p-4"><h4 className="text-sm font-semibold text-primary">{table.group}</h4><span className="shrink-0 rounded-full bg-success-soft px-2 py-1 text-[10px] font-semibold text-success">{table.savings}</span></div><div className="overflow-x-auto"><table className="w-full min-w-[600px] text-left text-xs"><thead className="bg-subtle text-muted"><tr>{table.columns.map((column) => <th key={column} className="px-3 py-2 font-semibold">{column}</th>)}</tr></thead><tbody className="divide-y divide-default">{table.rows.map((row, index) => <tr key={index} className="text-secondary">{row.map((cell, cellIndex) => <td key={`${index}-${cellIndex}`} className={`px-3 py-2.5 ${cellIndex === 0 ? "font-semibold text-primary" : "whitespace-nowrap"}`}>{cell}</td>)}</tr>)}</tbody></table></div></Card>)}</div></section>}
+      {groups.map((group) => <section key={group.group} className="space-y-3"><h3 className="text-base font-semibold text-primary">{group.group}</h3><div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{group.items.map((item) => <div key={item.id} className="flex min-h-20 items-center justify-between gap-3 rounded-[var(--radius-md)] border border-default bg-elevated p-4"><div className="min-w-0"><p className="text-sm font-semibold text-primary">{item.name}</p><p className="mt-1 text-xs text-muted">{item.sku}</p></div><span className="shrink-0 text-sm font-bold text-primary">{rupees(item.price)}</span></div>)}</div></section>)}
+      {!!subscriptions.length && <section className="space-y-3"><div><h3 className="text-base font-semibold text-primary">Grooming subscriptions</h3><p className="mt-1 text-sm text-secondary">Current bundle prices from Bark’s shared catalog.</p></div><div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">{subscriptions.map((item) => <Card key={item.id} className="p-4"><div className="flex items-start justify-between gap-3"><div><h4 className="font-semibold text-primary">{String(item.metadata.packageService ?? item.name)}</h4><p className="mt-1 text-xs text-secondary">{String(item.metadata.availability ?? "Any day")} · {String(item.metadata.sessions ?? "")} sessions · {String(item.metadata.petType ?? "All pets")}</p></div><span className="shrink-0 rounded-full bg-success-soft px-2 py-1 text-[10px] font-semibold text-success">{String(item.metadata.savingsPercent ?? 0)}% off</span></div><div className="mt-3 flex items-baseline gap-2"><strong className="text-lg text-primary">{rupees(item.price)}</strong>{Number(item.metadata.originalPrice) > item.price && <span className="text-xs text-muted line-through">{rupees(Number(item.metadata.originalPrice))}</span>}</div><p className="mt-1 text-xs text-muted">{rupees(Number(item.metadata.pricePerVisit) || item.price / (Number(item.metadata.sessions) || 1))} per visit · SKU {item.sku}</p></Card>)}</div></section>}
     </div>
   );
 }
 
 function PackageSection() {
-  const [category, setCategory] = useState<PackageCategory>("all");
+  const [category, setCategory] = useState<PackageCategory>("grooming");
   const [query, setQuery] = useState("");
-  const categories: { id: PackageCategory; label: string }[] = [{ id: "all", label: "All packages" }, { id: "wellness", label: "Wellness" }, { id: "grooming", label: "Grooming" }];
+  const categories: { id: PackageCategory; label: string }[] = [{ id: "grooming", label: "Grooming" }, { id: "wellness", label: "Wellness" }, { id: "all", label: "All packages" }];
   return (
     <div className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div className="flex flex-wrap gap-2" role="tablist" aria-label="Package category">{categories.map(({ id, label }) => <button key={id} type="button" role="tab" aria-selected={category === id} onClick={() => setCategory(id)} className={`min-h-9 rounded-full px-3.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${category === id ? "bg-brand text-on-brand" : "border border-default bg-elevated text-secondary hover:bg-hover"}`}>{label}</button>)}</div><div className="w-full sm:max-w-sm"><SearchBox value={query} onChange={setQuery} placeholder="Search packages, pet type, SKU…" label="Search packages" onClear={() => setQuery("")} /></div></div>

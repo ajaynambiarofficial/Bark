@@ -3,18 +3,23 @@ import { env } from "./config/env.js";
 import { closeDatabase } from "./db/client.js";
 import { logger } from "./lib/logger.js";
 import { processPendingEscalationSheetRows } from "./services/escalation-sheet-sync.service.js";
+import { syncPricingWorkbook } from "./services/pricing-sheet-sync.service.js";
 
 const host = env.isProduction ? "0.0.0.0" : "127.0.0.1";
 const server = createApp().listen(env.PORT, host, () => {
   logger.info({ port: env.PORT, environment: env.NODE_ENV }, "Bark API listening");
   void processPendingEscalationSheetRows();
+  void syncPricingWorkbook();
 });
 const sheetSyncWorker = setInterval(() => void processPendingEscalationSheetRows(), 60_000);
 sheetSyncWorker.unref();
+const pricingSyncWorker = setInterval(() => void syncPricingWorkbook(), 60_000);
+pricingSyncWorker.unref();
 
 async function shutdown(signal: string) {
   logger.info({ signal }, "Shutting down Bark API");
   clearInterval(sheetSyncWorker);
+  clearInterval(pricingSyncWorker);
   server.close(async () => {
     await closeDatabase();
     process.exit(0);

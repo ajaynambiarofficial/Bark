@@ -23,6 +23,7 @@ const schema = z.object({
   EMAIL_FROM: z.string().email().optional(),
   ISSUE_TRACKER_SPREADSHEET_ID: z.string().min(20).optional(),
   ISSUE_TRACKER_SOURCE: z.enum(["LOCAL", "ONLINE"]).optional(),
+  PRICING_SPREADSHEET_ID: z.string().min(20).default("1rf9G4Nx74hJrKLmpI-SiYE8juJAeULZ1BM2wfaJJKA0"),
   GOD_EMAIL: z.string().email().optional(),
   GOD_PASSWORD: z.string().min(14).optional(),
   LOCAL_AGENT_EMAIL: z.string().email().optional(),
@@ -49,4 +50,5 @@ export const env = {
   googleMailConfigured: Boolean(parsed.data.GOOGLE_CLIENT_ID && parsed.data.GOOGLE_CLIENT_SECRET && parsed.data.MAIL_TOKEN_ENCRYPTION_KEY && parsed.data.EMAIL_FROM),
   issueTrackerSpreadsheetId: parsed.data.ISSUE_TRACKER_SPREADSHEET_ID,
   issueTrackerSource: parsed.data.ISSUE_TRACKER_SOURCE ?? (parsed.data.NODE_ENV === "production" ? "ONLINE" : "LOCAL"),
+  pricingSpreadsheetId: parsed.data.PRICING_SPREADSHEET_ID,
 };

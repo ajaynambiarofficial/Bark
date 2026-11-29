@@ -95,10 +95,10 @@ export async function disconnectMailbox() {
     .where(eq(teamEmailMailbox.id, MAILBOX_ID));
 }
 
-export async function getGoogleSheetsAccessToken() {
+export async function getGoogleSheetsAccessToken(spreadsheetId = env.issueTrackerSpreadsheetId) {
   const [mailbox] = await db.select({ encryptedRefreshToken: teamEmailMailbox.encryptedRefreshToken, sheetsEnabled: teamEmailMailbox.sheetsEnabled })
     .from(teamEmailMailbox).where(eq(teamEmailMailbox.id, MAILBOX_ID)).limit(1);
-  if (!env.issueTrackerSpreadsheetId || !mailbox?.encryptedRefreshToken || !mailbox.sheetsEnabled) {
+  if (!spreadsheetId || !mailbox?.encryptedRefreshToken || !mailbox.sheetsEnabled) {
     throw new Error("Connect Google Sheets from the Escalation Analytics tab first.");
   }
   const client = getOAuthClient();
