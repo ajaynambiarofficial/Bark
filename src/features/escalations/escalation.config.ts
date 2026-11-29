@@ -98,7 +98,7 @@ export const routingOwnerIds: Record<EscalationCategory, string> = {
   nugget: "emp-sales-lead-001",
   ameyo: "emp-sales-manager-001",
   ticket: "emp-sales-lead-001",
-  clinicops: "emp-clinic-manager-001",
+  clinicops: "emp-sales-001",
   clinicsales: "emp-sales-lead-001",
 };
 
