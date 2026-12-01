@@ -27,7 +27,7 @@ interface ParsedRow {
   active: boolean;
   metadata: Record<string, unknown>;
 }
-interface SyncSnapshot { name: string; category: string; price: number; durationMinutes: number | null; active: boolean }
+interface SyncSnapshot { name: string; category: string; price: number; durationMinutes: number | null; active: boolean; metadata: Record<string, unknown> }
 
 let running = false;
 const tabs = Object.keys(columns) as SheetName[];
@@ -49,16 +49,34 @@ function stableSheetSku(sheetName: SheetName, name: string, pet: string) {
   return `BARK-${sheetName.toUpperCase()}-${slug}`.slice(0, 80);
 }
 
+function syncedMetadata(sheetName: SheetName, metadata: Record<string, unknown>) {
+  const fields: Record<SheetName, string[]> = {
+    Grooming: ["sourceCategory", "sourceService", "petSize", "effectiveDate", "notes"],
+    Consultation: ["sourceCategory", "sourceService", "petSize", "effectiveDate", "vendor", "taxRate", "productId", "variantId", "url"],
+    Vaccinations: ["sourceCategory", "sourceService", "petSize", "effectiveDate", "notes"],
+    Surgeries: ["sourceCategory", "sourceService", "petSize", "effectiveDate", "notes"],
+    Laboratory: ["inHouse", "sample", "volume", "priceBeforeTax", "taxRate", "productVendor", "productType", "productId", "variantId", "url"],
+    Diagnostics: ["sourceCategory", "sourceService", "petSize", "effectiveDate", "notes"],
+    Packages: ["availability", "packageService", "sessions", "petType", "singleSessionPrice", "originalPrice", "pricePerVisit", "savingsPercent", "effectiveDate", "source"],
+  };
+  return Object.fromEntries(fields[sheetName].map((field) => [field, metadata[field] ?? ""]));
+}
+
 function normalizeSnapshot(value: SyncSnapshot): SyncSnapshot {
-  return { name: value.name.trim(), category: value.category.trim(), price: Number(value.price.toFixed(2)), durationMinutes: value.durationMinutes ?? null, active: value.active };
+  return {
+    name: value.name.trim(), category: value.category.trim(), price: Number(value.price.toFixed(2)),
+    durationMinutes: value.durationMinutes ?? null, active: value.active,
+    metadata: Object.fromEntries(Object.entries(value.metadata ?? {}).sort(([left], [right]) => left.localeCompare(right))),
+  };
 }
 
 function snapshotFromDb(row: typeof services.$inferSelect): SyncSnapshot {
-  return normalizeSnapshot({ name: row.name, category: row.category, price: Number(row.basePrice), durationMinutes: row.durationMinutes, active: row.active });
+  const sheetName = serviceTab(row);
+  return normalizeSnapshot({ name: row.name, category: row.category, price: Number(row.basePrice), durationMinutes: row.durationMinutes, active: row.active, metadata: sheetName ? syncedMetadata(sheetName, row.metadata ?? {}) : {} });
 }
 
 function snapshotFromSheet(row: ParsedRow): SyncSnapshot {
-  return normalizeSnapshot({ name: row.name, category: row.category, price: row.price, durationMinutes: row.durationMinutes, active: row.active });
+  return normalizeSnapshot({ name: row.name, category: row.category, price: row.price, durationMinutes: row.durationMinutes, active: row.active, metadata: syncedMetadata(row.sheetName, row.metadata) });
 }
 
 function sameSnapshot(left: SyncSnapshot, right: SyncSnapshot) {
@@ -150,6 +168,12 @@ async function writeCells(sheetName: SheetName, rowNumber: number, service: type
   add(map.sku, service.sku); add(map.name, service.name); add(map.category, sheetName === "Packages" ? "Grooming Subscription" : meta.sourceCategory ?? service.category); add(map.price, Number(service.basePrice)); add(map.duration, service.durationMinutes); add(map.active, service.active);
   if (sheetName === "Packages") {
     add(2, meta.availability); add(3, meta.packageService ?? service.name); add(4, meta.sessions); add(5, meta.petType); add(6, meta.singleSessionPrice); add(7, meta.originalPrice); add(9, meta.pricePerVisit); add(10, meta.savingsPercent); add(11, meta.effectiveDate); add(12, meta.source);
+  } else if (sheetName === "Consultation") {
+    add(3, meta.sourceService); add(4, meta.petSize); add(8, meta.effectiveDate); add(10, meta.vendor); add(11, meta.taxRate); add(14, service.description); add(15, meta.productId); add(16, meta.variantId); add(17, meta.url);
+  } else if (sheetName === "Laboratory") {
+    add(3, meta.inHouse); add(4, meta.sample); add(5, meta.volume); add(6, meta.priceBeforeTax); add(7, meta.taxRate); add(10, meta.productVendor); add(11, meta.productType); add(12, meta.productId); add(13, meta.variantId); add(14, meta.url);
+  } else {
+    add(2, meta.sourceService); add(3, meta.petSize); add(7, meta.effectiveDate); add(9, meta.notes ?? service.description);
   }
   if (!updates.length) return;
   await sheetsRequest("/values:batchUpdate", token, { method: "POST", body: JSON.stringify({ valueInputOption: "USER_ENTERED", data: updates }) });
