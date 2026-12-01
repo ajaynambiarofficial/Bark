@@ -143,10 +143,9 @@
         {
           "name": "Cat Neuter Surgery",
           "sku": "COMBO0012STOF",
+          "catalogSku": "BARK-SURGERIES-NEUTERING-MALE-CAT-CAT",
           "audience": "For Male Cat",
-          "price": 6999,
-          "mrp": 9945,
-          "off": "30% OFF",
+          "price": 8999,
           "inclusions": [
             "Vet Consultation (4 Sessions)",
             "CBC - Complete Blood Cell Count",
@@ -158,10 +157,9 @@
         {
           "name": "Cat Spay Surgery",
           "sku": "COMBO0013STOF",
+          "catalogSku": "BARK-SURGERIES-SPAYING-FEMALE-CAT-CAT",
           "audience": "For Female Cat",
-          "price": 9999,
-          "mrp": 12945,
-          "off": "30% OFF",
+          "price": 10999,
           "inclusions": [
             "Vet Consultation (4 Sessions)",
             "CBC - Complete Blood Cell Count",
@@ -173,10 +171,9 @@
         {
           "name": "Dog Neuter Surgery",
           "sku": "COMBO0014STOF",
+          "catalogSku": "BARK-SURGERIES-NEUTERING-MALE-DOG-DOG",
           "audience": "For Male Dog",
-          "price": 8999,
-          "mrp": 12945,
-          "off": "30% OFF",
+          "price": 12999,
           "inclusions": [
             "Vet Consultation (4 Sessions)",
             "CBC - Complete Blood Cell Count",
@@ -188,10 +185,9 @@
         {
           "name": "Dog Spay Surgery",
           "sku": "COMBO0015STOF",
+          "catalogSku": "BARK-SURGERIES-SPAYING-FEMALE-DOG-DOG",
           "audience": "For Female Dog",
-          "price": 9999,
-          "mrp": 14945,
-          "off": "30% OFF",
+          "price": 14999,
           "inclusions": [
             "Vet Consultation (4 Sessions)",
             "CBC - Complete Blood Cell Count",

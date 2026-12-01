@@ -12,10 +12,11 @@ type ServiceCategory = "consultation" | "vaccination" | "grooming" | "procedures
 interface WellnessItem {
   name: string;
   sku: string;
+  catalogSku?: string;
   audience: string;
   price: number;
-  mrp: number;
-  off: string;
+  mrp?: number;
+  off?: string;
   inclusions: string[];
   perk?: string;
 }
@@ -78,9 +79,9 @@ function SearchBox({ value, onChange, placeholder, label, onClear }: { value: st
 function PackageCard({ item }: { item: WellnessItem }) {
   return (
     <article className="flex h-full flex-col rounded-[var(--radius-md)] border border-default bg-elevated p-4 transition-colors hover:border-input-hover">
-      <div className="flex items-start justify-between gap-2"><h4 className="font-semibold text-primary">{item.name}</h4><span className="shrink-0 rounded-full bg-error-soft px-2 py-1 text-[10px] font-bold text-error">{item.off}</span></div>
+      <div className="flex items-start justify-between gap-2"><h4 className="font-semibold text-primary">{item.name}</h4>{item.off && <span className="shrink-0 rounded-full bg-error-soft px-2 py-1 text-[10px] font-bold text-error">{item.off}</span>}</div>
       <p className="mt-1 text-xs text-secondary">{item.audience}</p>
-      <div className="mt-3 flex items-baseline gap-2"><span className="text-lg font-bold text-primary">{rupees(item.price)}</span><span className="text-xs text-muted line-through">{rupees(item.mrp)}</span></div>
+      <div className="mt-3 flex items-baseline gap-2"><span className="text-lg font-bold text-primary">{rupees(item.price)}</span>{item.mrp !== undefined && <span className="text-xs text-muted line-through">{rupees(item.mrp)}</span>}</div>
       <p className="mt-1 text-[11px] text-muted">SKU: {item.sku}</p>
       <div className="mt-3 border-t border-default pt-3"><p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Includes</p><ul className="mt-1.5 space-y-1">{item.inclusions.map((inclusion) => <li key={inclusion} className="flex gap-2 text-xs leading-5 text-secondary"><Check size={13} className="mt-1 shrink-0 text-success" aria-hidden="true" />{inclusion}</li>)}</ul></div>
       {item.perk && <p className="mt-3 rounded-[var(--radius-sm)] bg-brand-soft px-2.5 py-2 text-xs font-medium text-brand-strong">{item.perk}</p>}
@@ -89,9 +90,22 @@ function PackageCard({ item }: { item: WellnessItem }) {
 }
 
 function WellnessPackages({ query }: { query: string }) {
+  const [catalog, setCatalog] = useState<CatalogService[]>([]);
+  useEffect(() => {
+    let active = true;
+    void fetch(`${apiBase}/catalog/services`, { credentials: "include" })
+      .then(async (response) => {
+        const body = await response.json().catch(() => null) as ApiEnvelope<CatalogService[]> | null;
+        if (response.ok && active) setCatalog(body?.data ?? []);
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
+  const catalogBySku = new Map(catalog.map((service) => [service.sku, service]));
   const groups = wellnessGroups.map((group) => {
     const groupMatch = matches(query, group.group, group.note);
-    const items = query && !groupMatch ? group.items.filter((item) => matches(query, item.name, item.sku, item.audience, item.off, item.inclusions.join(" "), item.perk)) : group.items;
+    const currentItems = group.items.map((item) => ({ ...item, price: item.catalogSku ? catalogBySku.get(item.catalogSku)?.price ?? item.price : item.price }));
+    const items = query && !groupMatch ? currentItems.filter((item) => matches(query, item.name, item.sku, item.audience, item.off, item.inclusions.join(" "), item.perk)) : currentItems;
     return { ...group, items };
   }).filter((group) => group.items.length > 0);
   if (!groups.length) return <EmptyState title="No packages match" description="Try another search term or clear the search." />;
