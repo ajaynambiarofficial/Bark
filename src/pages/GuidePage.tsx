@@ -188,12 +188,19 @@ function ServiceSection() {
     const isSubscriptionPackage = service.sku.startsWith("GROOM-PKG-") || serviceCategory === "grooming subscription";
     const categoryMatch = category === "consultation" ? serviceCategory === "consultation"
       : category === "vaccination" ? serviceCategory.startsWith("vaccination")
-        : category === "grooming" ? serviceCategory.startsWith("grooming")
+        : category === "grooming" ? (service.sku.startsWith("NSGR") || service.sku.startsWith("BARK-GROOM-") || /groom|bath|express|trim|add-on/i.test(serviceCategory))
           : category === "procedures" ? serviceCategory === "procedures"
             : category === "surgery" ? serviceCategory.startsWith("surgery")
               : serviceCategory.startsWith("laboratory");
-    return !isSubscriptionPackage && categoryMatch && matches(query, service.name, service.sku, service.category, service.description);
+    return !isSubscriptionPackage && categoryMatch && matches(query, service.name, service.sku, service.category, service.description, String(service.metadata.notes ?? ""));
   }).sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name)), [category, query, services]);
+  const bestSellingServices = category === "grooming" ? selectedServices.filter((service) => /\bbest\s*selling\b/i.test(String(service.metadata.notes ?? ""))) : [];
+  const regularServices = category === "grooming" ? selectedServices.filter((service) => !/\bbest\s*selling\b/i.test(String(service.metadata.notes ?? ""))) : selectedServices;
+  const renderServiceCard = (service: CatalogService) => {
+    const reference = category === "consultation" ? consultationReferences.find((item) => item.name.toLowerCase().includes("follow") === service.name.toLowerCase().includes("follow")) : undefined;
+    const description = service.description || reference?.desc;
+    return <Card key={service.id} className="flex h-full flex-col p-4"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><span className="inline-flex rounded-full bg-info-soft px-2 py-1 text-[10px] font-semibold text-info">{service.category}</span><h3 className="mt-2 font-semibold text-primary">{service.name}</h3></div><span className="shrink-0 text-base font-bold text-primary">{rupees(service.price)}</span></div><p className="mt-1 text-[11px] text-muted">SKU {service.sku}</p>{description && <p className="mt-3 text-sm leading-5 text-secondary">{description}</p>}</Card>;
+  };
 
   return (
     <div className="space-y-5">
@@ -201,7 +208,10 @@ function ServiceSection() {
       <section className="space-y-3">
         <div className="flex flex-wrap items-end justify-between gap-3"><div><h2 className="text-lg font-semibold text-primary">{serviceTabs.find((item) => item.id === category)?.label} pricing</h2><p className="mt-1 text-sm text-secondary">Current rates and service details from Bark’s catalog.</p></div><span className="text-xs text-muted">{selectedServices.length} services</span></div>
         <SearchBox value={query} onChange={setQuery} placeholder="Search service, category, or SKU" label="Search services" onClear={() => setQuery("")} />
-        {loading ? <Card className="p-8 text-center text-sm text-secondary">Loading the service catalog…</Card> : error ? <Card className="p-5 text-sm text-error">{error}</Card> : selectedServices.length ? <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">{selectedServices.map((service) => { const reference = category === "consultation" ? consultationReferences.find((item) => item.name.toLowerCase().includes("follow") === service.name.toLowerCase().includes("follow")) : undefined; const description = service.description || reference?.desc; return <Card key={service.id} className="flex h-full flex-col p-4"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><span className="inline-flex rounded-full bg-info-soft px-2 py-1 text-[10px] font-semibold text-info">{service.category}</span><h3 className="mt-2 font-semibold text-primary">{service.name}</h3></div><span className="shrink-0 text-base font-bold text-primary">{rupees(service.price)}</span></div><p className="mt-1 text-[11px] text-muted">SKU {service.sku}</p>{description && <p className="mt-3 text-sm leading-5 text-secondary">{description}</p>}</Card>; })}</div> : <EmptyState title="No services in this category yet" description="New prices will appear here when they are added to Bark’s catalog." />}
+        {loading ? <Card className="p-8 text-center text-sm text-secondary">Loading the service catalog...</Card> : error ? <Card className="p-5 text-sm text-error">{error}</Card> : selectedServices.length ? <div className="space-y-5">
+          {!!bestSellingServices.length && <section className="space-y-3"><div><h3 className="text-base font-semibold text-primary">Best selling grooming services</h3><p className="mt-1 text-sm text-secondary">Highlighted from the Grooming pricing sheet.</p></div><div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">{bestSellingServices.map(renderServiceCard)}</div></section>}
+          {!!regularServices.length && <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">{regularServices.map(renderServiceCard)}</div>}
+        </div> : <EmptyState title="No services in this category yet" description="New prices will appear here when they are added to the catalog." />}
       </section>
       {category === "grooming" && <section className="space-y-3"><div><h2 className="text-lg font-semibold text-primary">Grooming guidelines & eligibility</h2><p className="mt-1 text-sm text-secondary">Review these requirements before confirming a grooming appointment.</p></div><div className="grid gap-3 md:grid-cols-2">{groomingGuidelines.map((guideline) => <Card key={guideline.title} className="p-5"><div className="flex items-start gap-3"><span className="grid size-10 shrink-0 place-items-center rounded-full bg-brand-soft text-lg" aria-hidden="true">{guideline.icon}</span><div><h3 className="font-semibold text-primary">{guideline.title}</h3><ul className="mt-2 space-y-2">{guideline.points.map((point) => <li key={point} className="text-sm leading-6 text-secondary">{point}</li>)}</ul></div></div></Card>)}</div></section>}
     </div>
