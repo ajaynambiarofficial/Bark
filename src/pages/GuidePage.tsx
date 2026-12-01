@@ -39,8 +39,8 @@ const sourceUrl = "https://lokeshkrishna1705-prog.github.io/Healthcare_Offer_She
 const apiBase = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, "") ?? "/api";
 
 const mainTabs: { id: GuideTab; label: string; icon: typeof Package }[] = [
-  { id: "packages", label: "Packages", icon: Package },
   { id: "services", label: "Services", icon: Stethoscope },
+  { id: "packages", label: "Packages", icon: Package },
   { id: "contacts", label: "Clinic POC", icon: Phone },
   { id: "locations", label: "Clinic Location", icon: MapPin },
   { id: "map", label: "Find a Clinic", icon: MapIcon },
@@ -171,13 +171,14 @@ function ServiceSection() {
 
   const selectedServices = useMemo(() => services.filter((service) => {
     const serviceCategory = service.category.toLowerCase();
+    const isSubscriptionPackage = service.sku.startsWith("GROOM-PKG-") || serviceCategory === "grooming subscription";
     const categoryMatch = category === "consultation" ? serviceCategory === "consultation"
       : category === "vaccination" ? serviceCategory.startsWith("vaccination")
         : category === "grooming" ? serviceCategory.startsWith("grooming")
           : category === "procedures" ? serviceCategory === "procedures"
             : category === "surgery" ? serviceCategory.startsWith("surgery")
               : serviceCategory.startsWith("laboratory");
-    return categoryMatch && matches(query, service.name, service.sku, service.category, service.description);
+    return !isSubscriptionPackage && categoryMatch && matches(query, service.name, service.sku, service.category, service.description);
   }).sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name)), [category, query, services]);
 
   return (
@@ -231,7 +232,7 @@ function EmptyState({ title, description }: { title: string; description: string
 }
 
 export function GuidePage() {
-  const [tab, setTab] = useState<GuideTab>("packages");
+  const [tab, setTab] = useState<GuideTab>("services");
   return (
     <div className="space-y-6">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
