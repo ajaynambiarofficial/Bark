@@ -24,6 +24,7 @@ import { FeatureRequestPage } from "../features/escalations/FeatureRequestPage";
 import { ReportBugPage } from "../features/escalations/ReportBugPage";
 import { NoticeBoardPage } from "../pages/NoticeBoardPage";
 import { TeamEmailPage } from "../pages/TeamEmailPage";
+import { LeaderboardPage } from "../pages/LeaderboardPage";
 import { ModuleRoute, ModulesDisabledPage } from "../modules/ModuleRoute";
 
 function ProtectedRoute() {
@@ -50,6 +51,7 @@ export const router = createBrowserRouter([
         element: <AppShell />,
         children: [
           { path: "/welcome", element: <ModuleRoute moduleKey="team.home"><WelcomePage /></ModuleRoute> },
+          { path: "/leaderboard", element: <ModuleRoute moduleKey="team.leaderboard"><LeaderboardPage /></ModuleRoute> },
           { path: "/bookings", element: <ModuleRoute moduleKey="team.bookings"><BookingsPage /></ModuleRoute> },
           { path: "/calendar", element: <ModuleRoute moduleKey="team.calendar"><CalendarPage /></ModuleRoute> },
           { path: "/escalations", element: <ModuleRoute moduleKey="team.escalations"><EscalationsPage /></ModuleRoute> },

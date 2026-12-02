@@ -2,7 +2,7 @@ import { Router } from "express";
 import { and, count, desc, eq, gte, gt, inArray, isNull, lt, lte, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../db/client.js";
-import { agentGoals, auditEvents, bookings, clinics, escalations, users } from "../db/schema.js";
+import { agentGoals, auditEvents, bookings, clinics, escalations, roles, users } from "../db/schema.js";
 import { requirePermission } from "../middleware/auth.js";
 import { parseQuery } from "../lib/validation.js";
 
@@ -16,6 +16,15 @@ router.get("/my-goals", requirePermission("dashboard:view:self"), async (request
     .where(and(eq(agentGoals.userId, request.auth!.userId), eq(agentGoals.active, true), lte(agentGoals.startsOn, today), gte(agentGoals.endsOn, today)))
     .orderBy(desc(agentGoals.startsOn));
   response.json({ data: records });
+});
+
+router.get("/leaderboard-agents", requirePermission("dashboard:view:self"), async (_request, response) => {
+  const agents = await db.select({ email: users.email, displayName: users.displayName })
+    .from(users)
+    .innerJoin(roles, eq(users.roleId, roles.id))
+    .where(and(eq(users.accountStatus, "active"), eq(roles.key, "sales-agent")))
+    .orderBy(users.displayName);
+  response.json({ data: agents });
 });
 
 router.get("/summary", requirePermission("dashboard:view:self"), async (request, response) => {

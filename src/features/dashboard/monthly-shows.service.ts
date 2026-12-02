@@ -6,6 +6,26 @@ export interface MonthlyShowsData {
   updatedAt: string;
 }
 
+export interface MonthlyAgentPerformance {
+  email: string;
+  tickets: number;
+  attempted: number;
+  attemptedRate: string;
+  connected: number;
+  connectRate: string;
+  qualified: number;
+  lost: number;
+  appointmentsCreated: number;
+  scheduled: number;
+  shows: number;
+}
+
+export interface MonthlyLeaderboardData {
+  period: string;
+  updatedAt: string;
+  agents: MonthlyAgentPerformance[];
+}
+
 function parseCsv(csv: string): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
@@ -26,7 +46,20 @@ function parseCsv(csv: string): string[][] {
   return rows;
 }
 
-export async function loadMonthlyShows(email: string, signal?: AbortSignal): Promise<MonthlyShowsData> {
+function normalized(value: string | undefined): string {
+  return (value ?? "").trim().toLocaleLowerCase();
+}
+
+function findColumn(headers: string[], expected: string): number {
+  return headers.findIndex((header) => normalized(header) === expected.toLocaleLowerCase());
+}
+
+function numberAt(row: string[], column: number): number {
+  const value = Number((row[column] ?? "").replace(/,/g, "").replace(/%$/, ""));
+  return Number.isFinite(value) ? value : 0;
+}
+
+export async function loadMonthlyLeaderboard(signal?: AbortSignal): Promise<MonthlyLeaderboardData> {
   const source = dataSources.dashboardSheets.monthlyShows;
   const response = await fetch(googleSheetQueryCsvUrl(source.spreadsheetId, source.sheetName), {
     ...(signal ? { signal } : {}),
@@ -34,11 +67,48 @@ export async function loadMonthlyShows(email: string, signal?: AbortSignal): Pro
   });
   if (!response.ok) throw new Error("Could not load the monthly shows sheet.");
   const rows = parseCsv(await response.text());
-  const normalizedEmail = email.trim().toLowerCase();
-  const agentRow = rows.slice(1).find((row) => row[0]?.trim().toLowerCase() === normalizedEmail);
-  const actual = Number(agentRow?.[16] ?? 0);
-  if (!agentRow || !Number.isFinite(actual)) throw new Error("The logged-in agent was not found in the monthly shows sheet.");
+  const headerIndex = rows.findIndex((row) => findColumn(row, "agent") >= 0 && findColumn(row, "show (appt date)") >= 0);
+  if (headerIndex < 0) throw new Error("The monthly shows sheet does not contain its expected column headers.");
+
+  const headers = rows[headerIndex]!;
+  const columns = {
+    email: findColumn(headers, "agent"),
+    tickets: findColumn(headers, "tickets"),
+    attempted: findColumn(headers, "attempted"),
+    attemptedRate: findColumn(headers, "attempted %"),
+    connected: findColumn(headers, "connected"),
+    connectRate: findColumn(headers, "connect rate"),
+    qualified: findColumn(headers, "qualified"),
+    lost: findColumn(headers, "lost"),
+    appointmentsCreated: findColumn(headers, "appts created"),
+    scheduled: findColumn(headers, "scheduled (appt date)"),
+    shows: findColumn(headers, "show (appt date)"),
+  };
+  const agents = rows.slice(headerIndex + 1)
+    .filter((row) => normalized(row[columns.email]).includes("@"))
+    .map((row) => ({
+      email: normalized(row[columns.email]),
+      tickets: numberAt(row, columns.tickets),
+      attempted: numberAt(row, columns.attempted),
+      attemptedRate: row[columns.attemptedRate]?.trim() ?? "0%",
+      connected: numberAt(row, columns.connected),
+      connectRate: row[columns.connectRate]?.trim() ?? "0%",
+      qualified: numberAt(row, columns.qualified),
+      lost: numberAt(row, columns.lost),
+      appointmentsCreated: numberAt(row, columns.appointmentsCreated),
+      scheduled: numberAt(row, columns.scheduled),
+      shows: numberAt(row, columns.shows),
+    }));
   const metadata = rows[0]?.[0] ?? "";
-  const updatedAt = metadata.match(/Last updated:\s*([^,]+)/i)?.[1]?.trim() ?? "Unknown";
-  return { actual, target: source.target, updatedAt };
+  const updatedAt = rows.find((row) => /^last updated:/i.test(row[0]?.trim() ?? ""))?.[0]?.match(/Last updated:\s*(.+)/i)?.[1]?.trim() ?? "Unknown";
+  const period = metadata.match(/Month-to-Date\s*\(([^)]+)\)/i)?.[1]?.trim() ?? "Month to date";
+  return { period, updatedAt, agents };
+}
+
+export async function loadMonthlyShows(email: string, signal?: AbortSignal): Promise<MonthlyShowsData> {
+  const source = dataSources.dashboardSheets.monthlyShows;
+  const leaderboard = await loadMonthlyLeaderboard(signal);
+  const agent = leaderboard.agents.find((row) => row.email === email.trim().toLowerCase());
+  if (!agent) throw new Error("The logged-in agent was not found in the monthly shows sheet.");
+  return { actual: agent.shows, target: source.target, updatedAt: leaderboard.updatedAt };
 }
