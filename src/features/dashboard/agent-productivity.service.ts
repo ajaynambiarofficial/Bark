@@ -58,6 +58,10 @@ function countAt(row: string[], column: number): number {
   return Number.isFinite(value) ? value : 0;
 }
 
+function findColumn(headers: string[], predicate: (header: string) => boolean): number {
+  return headers.findIndex((header) => predicate(header.toLocaleLowerCase().trim()));
+}
+
 export async function loadAgentProductivity(signal?: AbortSignal): Promise<AgentProductivityData> {
   const source = dataSources.dashboardSheets.agentProductivity;
   const response = await fetch(googleSheetQueryCsvUrl(source.spreadsheetId, source.sheetName), {
@@ -66,33 +70,65 @@ export async function loadAgentProductivity(signal?: AbortSignal): Promise<Agent
   });
   if (!response.ok) throw new Error("Could not load the Agent Productivity sheet.");
   const rows = parseCsv(await response.text());
-  const agents = rows.slice(5)
-    .filter((row) => textAt(row, 1) && textAt(row, 1).toUpperCase() !== "TOTAL")
+  // The Google Visualization CSV export flattens the sheet's merged title,
+  // notes, and update-time rows into the first cell, so the visible header row
+  // is not at a fixed offset. Find it by its stable labels instead.
+  const headerIndex = rows.findIndex((row) => row.some((cell) => cell.trim().toLocaleLowerCase() === "agent") && row.some((cell) => cell.trim().toLocaleLowerCase() === "login"));
+  if (headerIndex < 0) throw new Error("The Agent Productivity sheet does not contain its expected column headers.");
+  const headers = rows[headerIndex]!;
+  const columns = {
+    agent: findColumn(headers, (header) => header === "agent"),
+    login: findColumn(headers, (header) => header === "login"),
+    lastCall: findColumn(headers, (header) => header === "last call"),
+    inboundCalls: findColumn(headers, (header) => header === "calls inbound"),
+    outboundCalls: findColumn(headers, (header) => header === "outbound"),
+    calls: findColumn(headers, (header) => header === "total calls"),
+    talkTime: findColumn(headers, (header) => header === "talk time"),
+    averageInboundTalkTime: findColumn(headers, (header) => header === "avg ib talk"),
+    tickets: findColumn(headers, (header) => header.startsWith("tickets") && header.endsWith("total")),
+    clinicInboundTickets: findColumn(headers, (header) => header === "clinic ib"),
+    clinicOutboundTickets: findColumn(headers, (header) => header === "clinic ob"),
+    confirmationTickets: findColumn(headers, (header) => header === "confirmation"),
+    retentionTickets: findColumn(headers, (header) => header === "retention / other"),
+    followUpsDue: findColumn(headers, (header) => header.startsWith("follow-ups due") && header.endsWith("due")),
+    followUpsAttempted: findColumn(headers, (header) => header === "attempted"),
+    followUpsDnpu: findColumn(headers, (header) => header === "dnpu"),
+    teaBreak: findColumn(headers, (header) => header === "tea time"),
+    lunchBreak: findColumn(headers, (header) => header === "lunch time"),
+    followUpBreak: findColumn(headers, (header) => header === "follow-up time"),
+    totalBreak: findColumn(headers, (header) => header === "total break time"),
+  };
+  const dataRows = rows.slice(headerIndex + 1);
+  const agents = dataRows
+    .filter((row) => textAt(row, columns.agent) && textAt(row, columns.agent).toUpperCase() !== "TOTAL")
     .map((row) => ({
-      loginName: textAt(row, 1),
-      loginTime: textAt(row, 2),
-      lastCall: textAt(row, 3),
-      inboundCalls: countAt(row, 4),
-      outboundCalls: countAt(row, 5),
-      calls: countAt(row, 6),
-      talkTime: textAt(row, 7),
-      averageInboundTalkTime: textAt(row, 8),
-      tickets: countAt(row, 9),
-      clinicInboundTickets: countAt(row, 10),
-      clinicOutboundTickets: countAt(row, 11),
-      confirmationTickets: countAt(row, 12),
-      retentionTickets: countAt(row, 13),
-      followUpsDue: countAt(row, 14),
-      followUpsAttempted: countAt(row, 15),
-      followUpsDnpu: countAt(row, 16),
-      teaBreak: textAt(row, 17),
-      lunchBreak: textAt(row, 19),
-      followUpBreak: textAt(row, 21),
-      totalBreak: textAt(row, 27),
+      loginName: textAt(row, columns.agent),
+      loginTime: textAt(row, columns.login),
+      lastCall: textAt(row, columns.lastCall),
+      inboundCalls: countAt(row, columns.inboundCalls),
+      outboundCalls: countAt(row, columns.outboundCalls),
+      calls: countAt(row, columns.calls),
+      talkTime: textAt(row, columns.talkTime),
+      averageInboundTalkTime: textAt(row, columns.averageInboundTalkTime),
+      tickets: countAt(row, columns.tickets),
+      clinicInboundTickets: countAt(row, columns.clinicInboundTickets),
+      clinicOutboundTickets: countAt(row, columns.clinicOutboundTickets),
+      confirmationTickets: countAt(row, columns.confirmationTickets),
+      retentionTickets: countAt(row, columns.retentionTickets),
+      followUpsDue: countAt(row, columns.followUpsDue),
+      followUpsAttempted: countAt(row, columns.followUpsAttempted),
+      followUpsDnpu: countAt(row, columns.followUpsDnpu),
+      teaBreak: textAt(row, columns.teaBreak),
+      lunchBreak: textAt(row, columns.lunchBreak),
+      followUpBreak: textAt(row, columns.followUpBreak),
+      totalBreak: textAt(row, columns.totalBreak),
     }));
+  const metadata = textAt(rows[0], 0);
+  const reportDate = metadata.match(/Agent productivity,\s*(.+?)(?=\s+Calls\s*=|$)/i)?.[1]?.trim() ?? "Today";
+  const updatedAt = metadata.match(/Updated\s+(.+?)(?:\s+#\s*$|$)/i)?.[1]?.trim() ?? "Unknown";
   return {
-    reportDate: textAt(rows[0], 0).replace(/^Agent productivity,\s*/i, ""),
-    updatedAt: textAt(rows[2], 0).replace(/^Updated\s*/i, ""),
+    reportDate,
+    updatedAt,
     agents,
   };
 }
