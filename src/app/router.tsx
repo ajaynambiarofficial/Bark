@@ -21,7 +21,6 @@ import { ClinicChatPage } from "../pages/ClinicChatPage";
 import { ProfilePage } from "../pages/ProfilePage";
 import { ForgotPasswordPage } from "../pages/ForgotPasswordPage";
 import { FeatureRequestPage } from "../features/escalations/FeatureRequestPage";
-import { ReportBugPage } from "../features/escalations/ReportBugPage";
 import { NoticeBoardPage } from "../pages/NoticeBoardPage";
 import { TeamEmailPage } from "../pages/TeamEmailPage";
 import { LeaderboardPage } from "../pages/LeaderboardPage";
@@ -78,7 +77,7 @@ export const router = createBrowserRouter([
           { path: "/profile", element: <ProfilePage /> },
           { path: "/escalations/new", element: <ModuleRoute moduleKey="team.escalations"><CreateEscalationPage /></ModuleRoute> },
           { path: "/escalations/feature-request", element: <ModuleRoute moduleKey="team.escalations"><FeatureRequestPage /></ModuleRoute> },
-          { path: "/escalations/report-bug", element: <ModuleRoute moduleKey="team.escalations"><ReportBugPage /></ModuleRoute> },
+          { path: "/escalations/report-bug", element: <Navigate to="/escalations/new?mode=standard&kind=bug" replace /> },
           { path: "/escalations/:escalationId", element: <ModuleRoute moduleKey="team.escalations"><EscalationDetailPage /></ModuleRoute> },
         ],
       },

@@ -5,7 +5,7 @@ import { useAuth } from "../../auth/AuthContext";
 import { mockEmployees } from "../../data/employees";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
-import { acceptedAttachmentTypes, categoryDefinitions, clinics, formatSlaTarget, getSlaPolicy, MAX_ATTACHMENT_BYTES, routingOwnerIds, selectableCategories } from "./escalation.config";
+import { acceptedAttachmentTypes, bugReportCategories, categoryDefinitions, clinics, formatSlaTarget, getSlaPolicy, MAX_ATTACHMENT_BYTES, routingOwnerIds, selectableCategories } from "./escalation.config";
 import { escalationService } from "./escalation.service";
 import { canCreateEscalation } from "./escalation.permissions";
 import type { AttachmentMetadata, CreateEscalationInput, EscalationCategory, IssueType, ReferenceType } from "./escalation.types";
@@ -67,6 +67,7 @@ export function CreateEscalationPage() {
   const [searchParams] = useSearchParams();
   const standardMode = searchParams.get("mode") === "standard";
   const standardKind = searchParams.get("kind");
+  const availableCategories = standardMode && standardKind === "bug" ? bugReportCategories : selectableCategories;
   const draftKey = `bark.escalation-draft.v1.${employee?.id ?? "unknown"}.${standardMode ? `standard-${standardKind === "feature" ? "feature" : "bug"}` : "escalation"}`;
   const initialDraft = useMemo(() => {
     try { return JSON.parse(window.localStorage.getItem(draftKey) ?? "null") as Partial<FormState> | null; } catch { return null; }
@@ -226,7 +227,7 @@ export function CreateEscalationPage() {
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
-      <div><Link to="/escalations" className="inline-flex min-h-10 items-center gap-2 text-sm font-semibold text-secondary hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"><ArrowLeft size={17} />Back to Escalations</Link><h1 className="mt-3 text-[clamp(1.65rem,3vw,2rem)] font-semibold tracking-[-0.035em] text-primary">{standardMode ? standardKind === "feature" ? "Feature Request" : "Report a Bug" : "Create Escalation"}</h1><p className="mt-2 text-[15px] text-secondary">{standardMode ? "Submit an issue using the same product areas and issue options as escalations." : "Record an operational issue and route it to one accountable owner."}</p></div>
+      <div><Link to="/escalations" className="inline-flex min-h-10 items-center gap-2 text-sm font-semibold text-secondary hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"><ArrowLeft size={17} />Back to Escalations</Link><h1 className="mt-3 text-[clamp(1.65rem,3vw,2rem)] font-semibold tracking-[-0.035em] text-primary">{standardMode ? standardKind === "feature" ? "Feature Request" : "Report a Bug" : "Create Escalation"}</h1><p className="mt-2 text-[15px] text-secondary">{standardMode ? standardKind === "bug" ? "Report a software or workflow bug and choose the affected product area." : "Submit a feature request for Clinic Sales or Clinic Ops." : "Record an operational issue and route it to one accountable owner."}</p></div>
       {draftRestored && <div className="flex flex-col gap-3 rounded-[var(--radius-md)] border border-info-border bg-info-soft p-4 text-sm text-info sm:flex-row sm:items-center sm:justify-between"><span><strong>Draft restored.</strong> Customer phone and attachments are never retained in drafts.</span><Button variant="ghost" onClick={() => { window.localStorage.removeItem(draftKey); setForm(emptyForm); setAttachments([]); setDraftRestored(false); setTitleEdited(false); }}>Discard draft</Button></div>}
       {!allowed && <div role="alert" className="rounded-[var(--radius-md)] border border-error-border bg-error-soft p-4 text-sm text-error">Your current demo role cannot create operational escalations.</div>}
       <form onSubmit={(event) => void handleSubmit(event)} className="space-y-5" noValidate>
@@ -243,8 +244,8 @@ export function CreateEscalationPage() {
         </Card>
 
         <Card className="p-5 sm:p-6">
-          <h2 className="font-semibold text-primary">Clinic issue area <span className="text-error">*</span></h2><p className="mt-1 text-sm text-secondary">Choose Clinic Sales or Clinic Ops, then select the issue.</p>
-          <div className="mt-4 grid gap-3 sm:grid-cols-2">{selectableCategories.map((id) => { const option = categoryDefinitions[id]; const Icon = option.icon; return <button key={option.id} type="button" aria-pressed={form.category === option.id} onClick={() => selectCategory(option.id)} className={`min-h-28 rounded-[var(--radius-md)] border p-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${form.category === option.id ? "border-brand bg-brand-soft" : "border-default bg-surface hover:bg-hover"}`}><Icon size={20} className={form.category === option.id ? "text-brand-strong" : "text-muted"} /><span className="mt-3 block text-sm font-semibold text-primary">{option.name}</span><span className="mt-1 block text-xs leading-4 text-muted">{option.description}</span></button>; })}</div>
+          <h2 className="font-semibold text-primary">{standardMode && standardKind === "bug" ? "Product or clinic area" : "Clinic issue area"} <span className="text-error">*</span></h2><p className="mt-1 text-sm text-secondary">{standardMode && standardKind === "bug" ? "Choose the affected system or clinic area, then select the issue." : "Choose Clinic Sales or Clinic Ops, then select the issue."}</p>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">{availableCategories.map((id) => { const option = categoryDefinitions[id]; const Icon = option.icon; return <button key={option.id} type="button" aria-pressed={form.category === option.id} onClick={() => selectCategory(option.id)} className={`min-h-28 rounded-[var(--radius-md)] border p-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${form.category === option.id ? "border-brand bg-brand-soft" : "border-default bg-surface hover:bg-hover"}`}><Icon size={20} className={form.category === option.id ? "text-brand-strong" : "text-muted"} /><span className="mt-3 block text-sm font-semibold text-primary">{option.name}</span><span className="mt-1 block text-xs leading-4 text-muted">{option.description}</span></button>; })}</div>
           {errors.category && <p role="alert" className="mt-2 text-sm text-error">{errors.category}</p>}
 
           {category && <div className="mt-6 grid gap-4 sm:grid-cols-2">

@@ -68,6 +68,10 @@ export const categoryDefinitions: Record<EscalationCategory, CategoryDefinition>
 
 export const selectableCategories: EscalationCategory[] = ["clinicsales", "clinicops"];
 
+// Keep bug reporting areas separate from the current escalation routing choices.
+// The bug form retains its product and operations areas even as escalation routing evolves.
+export const bugReportCategories: EscalationCategory[] = ["pawcare", "nugget", "ameyo", "ticket", "clinicsales", "clinicops"];
+
 export const slaPolicy: Record<IssueType, Partial<Record<EscalationCategory, { priority: EscalationPriority; minutes: number }>>> = {
   standard: {
     pawcare: { priority: "Standard", minutes: 1440 }, nugget: { priority: "Standard", minutes: 1440 },
