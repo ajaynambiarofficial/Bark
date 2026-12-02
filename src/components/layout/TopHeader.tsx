@@ -2,6 +2,7 @@ import { Menu } from "lucide-react";
 import { useLocation } from "react-router";
 import { UserProfileMenu } from "./UserProfileMenu";
 import { NoticeNotifications } from "./NoticeNotifications";
+import { GlobalSearch } from "./GlobalSearch";
 
 interface TopHeaderProps {
   onOpenMobile(): void;
@@ -30,7 +31,7 @@ export function TopHeader({ onOpenMobile }: TopHeaderProps) {
 
   return (
     <header className="sticky top-0 z-30 flex h-[72px] items-center justify-between border-b border-default bg-header px-4 backdrop-blur-xl sm:px-6 lg:px-8">
-      <div className="flex items-center gap-3">
+      <div className="flex min-w-0 shrink-0 items-center gap-3">
         <button
           type="button"
           onClick={onOpenMobile}
@@ -44,7 +45,8 @@ export function TopHeader({ onOpenMobile }: TopHeaderProps) {
           <p className="hidden text-xs text-muted sm:block">{current.subtitle}</p>
         </div>
       </div>
-      <div className="flex items-center gap-1.5">
+      <GlobalSearch />
+      <div className="flex shrink-0 items-center gap-1.5">
         <NoticeNotifications />
         <UserProfileMenu />
       </div>

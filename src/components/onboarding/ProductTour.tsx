@@ -12,6 +12,7 @@ interface TargetRect { top: number; left: number; right: number; bottom: number;
 
 const descriptions: Record<AppModuleKey, string> = {
   "team.home": "Your starting point: check the team dashboard and operational snapshot.",
+  "team.global-search": "Search across records and sections you are allowed to access. Use Ctrl or Command + K to focus search.",
   "team.bookings": "Create and track bookings from the shared team queue.",
   "team.calendar": "See the team schedule and upcoming work in one place.",
   "team.escalations": "Raise and follow escalations, report bugs, and submit feature requests.",

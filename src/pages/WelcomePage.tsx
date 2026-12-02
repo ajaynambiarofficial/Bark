@@ -75,10 +75,10 @@ export function WelcomePage() {
             <h2 className="mt-5 text-2xl font-semibold tracking-[-0.035em] text-primary">A clear start to your day.</h2>
             <p className="mt-3 text-[15px] leading-7 text-secondary">{role.welcomeCopy}</p>
             <Link
-              to="/escalations"
+              to="/notice-board"
               className="mt-7 inline-flex min-h-10 items-center gap-2 rounded-[var(--radius-control)] bg-brand px-4 text-sm font-semibold text-on-brand shadow-[var(--shadow-button)] transition-colors hover:bg-brand-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
             >
-              Go to Escalations
+              Go to Notice Board
               <ArrowRight size={16} aria-hidden="true" />
             </Link>
           </div>

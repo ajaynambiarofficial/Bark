@@ -1,5 +1,6 @@
 export const APP_MODULES = [
   { key: "team.home", group: "Team", label: "Home", description: "The team home dashboard.", path: "/welcome" },
+  { key: "team.global-search", group: "Team", label: "Global search", description: "Search accessible records and app sections from the header.", path: "/welcome" },
   { key: "team.bookings", group: "Team", label: "Bookings", description: "Team booking queue and clinic bookings.", path: "/bookings" },
   { key: "team.calendar", group: "Team", label: "Calendar", description: "Shared team calendar.", path: "/calendar" },
   { key: "team.escalations", group: "Team", label: "Escalations", description: "Escalations, feature requests, and bug reports.", path: "/escalations" },
