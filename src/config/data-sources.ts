@@ -22,6 +22,10 @@ export const dataSources = {
       spreadsheetId: "1EyTmbBSkZMvL5JolKuo8xxOkguYGUKpTJTzlN68n5hM",
       sheetName: "Today Snapshot",
     },
+    agentProductivity: {
+      spreadsheetId: "1EyTmbBSkZMvL5JolKuo8xxOkguYGUKpTJTzlN68n5hM",
+      sheetName: "Agent Productivity (Live)",
+    },
     monthlyShows: {
       spreadsheetId: "1EyTmbBSkZMvL5JolKuo8xxOkguYGUKpTJTzlN68n5hM",
       sheetName: "MTD V2",

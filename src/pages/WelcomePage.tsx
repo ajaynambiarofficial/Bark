@@ -9,6 +9,7 @@ import { TodaySnapshot } from "../components/dashboard/TodaySnapshot";
 import { BookingGoalTracker } from "../components/dashboard/BookingGoalTracker";
 import { OperationalSummary } from "../components/dashboard/OperationalSummary";
 import { MyAgentGoals } from "../components/dashboard/MyAgentGoals";
+import { AgentProductivityDashboard } from "../components/dashboard/AgentProductivityDashboard";
 
 function getGreeting(date = new Date()): string {
   const hour = date.getHours();
@@ -64,6 +65,8 @@ export function WelcomePage() {
       <OperationalSummary />
 
       <TodaySnapshot />
+
+      <AgentProductivityDashboard employee={employee} />
 
       <section className="grid gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(300px,0.65fr)]">
         <Card className="relative overflow-hidden p-6 sm:p-8">
