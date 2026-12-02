@@ -65,6 +65,11 @@ function numberAt(row: string[], column: number): number {
   return Number.isFinite(value) ? value : 0;
 }
 
+function rateAt(row: string[], column: number): string {
+  const value = row[column]?.trim() ?? "0";
+  return value.endsWith("%") ? value : `${value}%`;
+}
+
 export async function loadMonthlyLeaderboard(signal?: AbortSignal): Promise<MonthlyLeaderboardData> {
   const source = dataSources.dashboardSheets.monthlyShows;
   const response = await fetch(googleSheetQueryCsvUrl(source.spreadsheetId, source.sheetName), {
@@ -73,12 +78,15 @@ export async function loadMonthlyLeaderboard(signal?: AbortSignal): Promise<Mont
   });
   if (!response.ok) throw new Error("Could not load the monthly shows sheet.");
   const rows = parseCsv(await response.text());
-  const headerIndex = rows.findIndex((row) => findColumn(row, "agent") >= 0 && findColumn(row, "show (appt date)") >= 0);
+  const headerIndex = rows.findIndex((row) => {
+    const mergedTitleContainsAgent = /MTD V2\b.*\bAgent\b/i.test(row[0] ?? "");
+    return (findColumn(row, "agent") >= 0 || mergedTitleContainsAgent) && findColumn(row, "show (appt date)") >= 0;
+  });
   if (headerIndex < 0) throw new Error("The monthly shows sheet does not contain its expected column headers.");
 
   const headers = rows[headerIndex]!;
   const columns = {
-    email: findColumn(headers, "agent"),
+    email: findColumn(headers, "agent") >= 0 ? findColumn(headers, "agent") : 0,
     tickets: findColumn(headers, "tickets"),
     attempted: findColumn(headers, "attempted"),
     attemptedRate: findColumn(headers, "attempted %"),
@@ -102,9 +110,9 @@ export async function loadMonthlyLeaderboard(signal?: AbortSignal): Promise<Mont
       email: normalized(row[columns.email]),
       tickets: numberAt(row, columns.tickets),
       attempted: numberAt(row, columns.attempted),
-      attemptedRate: row[columns.attemptedRate]?.trim() ?? "0%",
+      attemptedRate: rateAt(row, columns.attemptedRate),
       connected: numberAt(row, columns.connected),
-      connectRate: row[columns.connectRate]?.trim() ?? "0%",
+      connectRate: rateAt(row, columns.connectRate),
       qualified: numberAt(row, columns.qualified),
       lost: numberAt(row, columns.lost),
       appointmentsCreated: numberAt(row, columns.appointmentsCreated),
@@ -118,7 +126,7 @@ export async function loadMonthlyLeaderboard(signal?: AbortSignal): Promise<Mont
       shows: numberAt(row, columns.shows),
     }));
   const metadata = rows[0]?.[0] ?? "";
-  const updatedAt = rows.find((row) => /^last updated:/i.test(row[0]?.trim() ?? ""))?.[0]?.match(/Last updated:\s*(.+)/i)?.[1]?.trim() ?? "Unknown";
+  const updatedAt = metadata.match(/Last updated:\s*(.+?)(?:\s+Agent\b|$)/i)?.[1]?.trim() ?? "Unknown";
   const period = metadata.match(/Month-to-Date\s*\(([^)]+)\)/i)?.[1]?.trim() ?? "Month to date";
   return { period, updatedAt, agents };
 }
