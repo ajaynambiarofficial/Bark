@@ -1,4 +1,4 @@
-import { Activity, ArrowUpRight, CalendarClock, Coffee, Headphones, LoaderCircle, PhoneCall, RefreshCw, Utensils } from "lucide-react";
+import { Activity, ArrowUpRight, BarChart3, CalendarClock, Coffee, Headphones, LoaderCircle, PhoneCall, RefreshCw, Utensils } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import type { Employee } from "../../types/auth";
 import { dataSources } from "../../config/data-sources";
@@ -35,6 +35,34 @@ function belongsToEmployee(agent: AgentProductivity, employee: Employee): boolea
 
 function totalFor(agents: AgentProductivity[], key: "calls" | "tickets" | "followUpsDue") {
   return agents.reduce((total, agent) => total + agent[key], 0);
+}
+
+function TeamAverageComparison({ agent, team }: { agent: AgentProductivity; team: AgentProductivity[] }) {
+  const metrics = [
+    { label: "Calls", value: agent.calls, average: team.reduce((sum, item) => sum + item.calls, 0) / team.length },
+    { label: "Tickets", value: agent.tickets, average: team.reduce((sum, item) => sum + item.tickets, 0) / team.length },
+    { label: "Follow-ups due", value: agent.followUpsDue, average: team.reduce((sum, item) => sum + item.followUpsDue, 0) / team.length },
+  ];
+
+  return <Card className="h-full p-4 sm:p-5">
+    <div className="flex items-start gap-3">
+      <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand-strong"><BarChart3 size={17} /></span>
+      <div><h3 className="font-semibold text-primary">Your performance vs team</h3><p className="mt-1 text-xs text-secondary">Live average across {team.length} {team.length === 1 ? "agent" : "agents"} in the sheet.</p></div>
+    </div>
+    <div className="mt-5 space-y-5">
+      {metrics.map(({ label, value, average }) => {
+        const scale = Math.max(value, average, 1);
+        return <div key={label}>
+          <div className="mb-2 flex items-baseline justify-between gap-3"><p className="text-sm font-medium text-primary">{label}</p><p className="text-xs tabular-nums text-secondary">You <strong className="text-primary">{value}</strong><span className="px-1.5 text-muted">·</span>Team avg <strong className="text-primary">{average.toFixed(1)}</strong></p></div>
+          <div className="space-y-1.5" role="img" aria-label={`${label}: you ${value}, team average ${average.toFixed(1)}`}>
+            <div className="h-2 overflow-hidden rounded-full bg-subtle"><div className="h-full rounded-full bg-brand" style={{ width: `${Math.max(value > 0 ? 3 : 0, (value / scale) * 100)}%` }} /></div>
+            <div className="h-2 overflow-hidden rounded-full bg-subtle"><div className="h-full rounded-full bg-info-soft" style={{ width: `${Math.max(average > 0 ? 3 : 0, (average / scale) * 100)}%` }} /></div>
+          </div>
+        </div>;
+      })}
+    </div>
+    <div className="mt-5 flex flex-wrap gap-x-4 gap-y-2 border-t border-default pt-3 text-[11px] text-secondary"><span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-full bg-brand" />You</span><span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-full bg-info-soft" />Team average</span></div>
+  </Card>;
 }
 
 function AgentCard({ agent }: { agent: AgentProductivity }) {
@@ -89,6 +117,7 @@ export function AgentProductivityDashboard({ employee }: { employee: Employee })
     const rows = data?.agents ?? [];
     return employee.role === "sales-agent" ? rows.filter((agent) => belongsToEmployee(agent, employee)) : rows;
   }, [data, employee]);
+  const teamAgents = data?.agents ?? [];
   if (!salesRoles.has(employee.role)) return null;
 
   const isOwnView = employee.role === "sales-agent";
@@ -108,7 +137,7 @@ export function AgentProductivityDashboard({ employee }: { employee: Employee })
       {error && <p role="status" className="border-b border-warning/30 bg-warning-soft px-5 py-2 text-xs text-warning sm:px-6">The productivity sheet couldn’t be refreshed. Showing the last available data.</p>}
       <div className="grid gap-px bg-default sm:grid-cols-2 xl:grid-cols-4">{kpis.map(({ label, value, icon: Icon, tone }) => <div key={label} className="flex items-center gap-3 bg-surface px-5 py-4 sm:px-6"><span className={`grid size-10 shrink-0 place-items-center rounded-xl ${tone}`}><Icon size={18} /></span><div className="min-w-0"><p className="truncate text-xs text-secondary">{label}</p><p className="mt-0.5 text-xl font-semibold tabular-nums text-primary">{value ?? (loading ? <LoaderCircle size={17} className="animate-spin" /> : "—")}</p></div></div>)}</div>
       <div className="p-4 sm:p-5">
-        {agents.length ? <div className="grid gap-4 xl:grid-cols-2">{agents.map((agent) => <AgentCard key={agent.loginName} agent={agent} />)}</div> : <div className="rounded-lg border border-dashed border-default px-5 py-8 text-center text-sm text-secondary">{loading ? "Loading live agent productivity…" : isOwnView ? "Your login isn’t listed in the live productivity sheet yet." : "No agents are currently listed in the live productivity sheet."}</div>}
+        {agents.length ? isOwnView && teamAgents.length ? <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(300px,0.9fr)]"><AgentCard agent={agents[0]!} /><TeamAverageComparison agent={agents[0]!} team={teamAgents} /></div> : <div className="grid gap-4 xl:grid-cols-2">{agents.map((agent) => <AgentCard key={agent.loginName} agent={agent} />)}</div> : <div className="rounded-lg border border-dashed border-default px-5 py-8 text-center text-sm text-secondary">{loading ? "Loading live agent productivity…" : isOwnView ? "Your login isn’t listed in the live productivity sheet yet." : "No agents are currently listed in the live productivity sheet."}</div>}
         <p className="mt-4 border-t border-default pt-3 text-xs leading-5 text-muted">Source: “Agent Productivity (Live)” in the CX Clinic Dashboard workbook. Refreshes automatically every 2 minutes. Break totals include tea, lunch, and follow-up breaks; meeting and other AUX time are excluded by the source sheet.</p>
       </div>
     </Card>
