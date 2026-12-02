@@ -74,13 +74,13 @@ export function Sidebar({
   const { isEnabled } = useModuleVisibility();
   const teamModules = [
     { key: "team.home" as const, to: "/welcome", label: "Home", icon: House },
-    { key: "team.leaderboard" as const, to: "/leaderboard", label: "Leaderboard", icon: Trophy },
     ...(canViewAgentStats(employee.role) ? [{ key: "team.agent-stats" as const, to: "/agent-stats", label: "Agent Stats", icon: Activity }] : []),
     { key: "team.bookings" as const, to: "/bookings", label: "Bookings", icon: CalendarDays },
     { key: "team.calendar" as const, to: "/calendar", label: "Calendar", icon: CalendarDays },
     { key: "team.escalations" as const, to: "/escalations", label: "Escalations", icon: AlertCircle },
     { key: "team.guide" as const, to: "/guide", label: "Guide", icon: BookOpen },
     { key: "team.notice-board" as const, to: "/notice-board", label: "Notice Board", icon: Megaphone },
+    { key: "team.leaderboard" as const, to: "/leaderboard", label: "Leaderboard", icon: Trophy },
     ...(canSendTeamEmail(employee.role) ? [{ key: "team.team-email" as const, to: "/team-email", label: "Team Email", icon: Mail }] : []),
   ].filter((item) => isEnabled(item.key));
   const pawcareModules = [
