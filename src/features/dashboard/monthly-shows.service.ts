@@ -16,7 +16,13 @@ export interface MonthlyAgentPerformance {
   qualified: number;
   lost: number;
   appointmentsCreated: number;
+  bookingFeeCollected: number;
+  bookingFeeNotCollected: number;
+  bookingsOnTicket: number;
+  unmappedBookings: number;
   scheduled: number;
+  scheduledFeeCollected: number;
+  scheduledFeeNotCollected: number;
   shows: number;
 }
 
@@ -81,7 +87,13 @@ export async function loadMonthlyLeaderboard(signal?: AbortSignal): Promise<Mont
     qualified: findColumn(headers, "qualified"),
     lost: findColumn(headers, "lost"),
     appointmentsCreated: findColumn(headers, "appts created"),
+    bookingFeeCollected: findColumn(headers, "booking fee collected"),
+    bookingFeeNotCollected: findColumn(headers, "booking fee not collected"),
+    bookingsOnTicket: findColumn(headers, "bookings on ticket"),
+    unmappedBookings: findColumn(headers, "unmapped bookings"),
     scheduled: findColumn(headers, "scheduled (appt date)"),
+    scheduledFeeCollected: findColumn(headers, "scheduled (appt date) - booking fee collected"),
+    scheduledFeeNotCollected: findColumn(headers, "scheduled (appt date) - booking fee not collected"),
     shows: findColumn(headers, "show (appt date)"),
   };
   const agents = rows.slice(headerIndex + 1)
@@ -96,7 +108,13 @@ export async function loadMonthlyLeaderboard(signal?: AbortSignal): Promise<Mont
       qualified: numberAt(row, columns.qualified),
       lost: numberAt(row, columns.lost),
       appointmentsCreated: numberAt(row, columns.appointmentsCreated),
+      bookingFeeCollected: numberAt(row, columns.bookingFeeCollected),
+      bookingFeeNotCollected: numberAt(row, columns.bookingFeeNotCollected),
+      bookingsOnTicket: numberAt(row, columns.bookingsOnTicket),
+      unmappedBookings: numberAt(row, columns.unmappedBookings),
       scheduled: numberAt(row, columns.scheduled),
+      scheduledFeeCollected: numberAt(row, columns.scheduledFeeCollected),
+      scheduledFeeNotCollected: numberAt(row, columns.scheduledFeeNotCollected),
       shows: numberAt(row, columns.shows),
     }));
   const metadata = rows[0]?.[0] ?? "";

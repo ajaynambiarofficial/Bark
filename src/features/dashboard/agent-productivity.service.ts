@@ -18,9 +18,17 @@ export interface AgentProductivity {
   followUpsAttempted: number;
   followUpsDnpu: number;
   teaBreak: string;
+  teaBreakCount: number;
   lunchBreak: string;
+  lunchBreakCount: number;
   followUpBreak: string;
+  followUpBreakCount: number;
+  meetingBreak: string;
+  meetingBreakCount: number;
+  otherAuxBreak: string;
+  otherAuxBreakCount: number;
   totalBreak: string;
+  totalBreakCount: number;
 }
 
 export interface AgentProductivityData {
@@ -62,6 +70,11 @@ function findColumn(headers: string[], predicate: (header: string) => boolean): 
   return headers.findIndex((header) => predicate(header.toLocaleLowerCase().trim()));
 }
 
+function findCountColumnAfter(headers: string[], anchor: string): number {
+  const anchorIndex = findColumn(headers, (header) => header === anchor.toLocaleLowerCase());
+  return headers.findIndex((header, index) => index > anchorIndex && header.toLocaleLowerCase().trim() === "count");
+}
+
 export async function loadAgentProductivity(signal?: AbortSignal): Promise<AgentProductivityData> {
   const source = dataSources.dashboardSheets.agentProductivity;
   const response = await fetch(googleSheetQueryCsvUrl(source.spreadsheetId, source.sheetName), {
@@ -94,9 +107,17 @@ export async function loadAgentProductivity(signal?: AbortSignal): Promise<Agent
     followUpsAttempted: findColumn(headers, (header) => header === "attempted"),
     followUpsDnpu: findColumn(headers, (header) => header === "dnpu"),
     teaBreak: findColumn(headers, (header) => header === "tea time"),
+    teaBreakCount: findCountColumnAfter(headers, "tea time"),
     lunchBreak: findColumn(headers, (header) => header === "lunch time"),
+    lunchBreakCount: findCountColumnAfter(headers, "lunch time"),
     followUpBreak: findColumn(headers, (header) => header === "follow-up time"),
+    followUpBreakCount: findCountColumnAfter(headers, "follow-up time"),
+    meetingBreak: findColumn(headers, (header) => header === "meeting time"),
+    meetingBreakCount: findCountColumnAfter(headers, "meeting time"),
+    otherAuxBreak: findColumn(headers, (header) => header === "other aux time"),
+    otherAuxBreakCount: findCountColumnAfter(headers, "other aux time"),
     totalBreak: findColumn(headers, (header) => header === "total break time"),
+    totalBreakCount: findCountColumnAfter(headers, "total break time"),
   };
   const dataRows = rows.slice(headerIndex + 1);
   const agents = dataRows
@@ -119,9 +140,17 @@ export async function loadAgentProductivity(signal?: AbortSignal): Promise<Agent
       followUpsAttempted: countAt(row, columns.followUpsAttempted),
       followUpsDnpu: countAt(row, columns.followUpsDnpu),
       teaBreak: textAt(row, columns.teaBreak),
+      teaBreakCount: countAt(row, columns.teaBreakCount),
       lunchBreak: textAt(row, columns.lunchBreak),
+      lunchBreakCount: countAt(row, columns.lunchBreakCount),
       followUpBreak: textAt(row, columns.followUpBreak),
+      followUpBreakCount: countAt(row, columns.followUpBreakCount),
+      meetingBreak: textAt(row, columns.meetingBreak),
+      meetingBreakCount: countAt(row, columns.meetingBreakCount),
+      otherAuxBreak: textAt(row, columns.otherAuxBreak),
+      otherAuxBreakCount: countAt(row, columns.otherAuxBreakCount),
       totalBreak: textAt(row, columns.totalBreak),
+      totalBreakCount: countAt(row, columns.totalBreakCount),
     }));
   const metadata = textAt(rows[0], 0);
   const reportDate = metadata.match(/Agent productivity,\s*(.+?)(?=\s+Calls\s*=|$)/i)?.[1]?.trim() ?? "Today";

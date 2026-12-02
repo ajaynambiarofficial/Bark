@@ -6,6 +6,7 @@ import { canSendTeamEmail } from "../../auth/teamEmailAccess";
 import { APP_MODULES } from "../../../shared/app-modules";
 import type { AppModuleKey } from "../../../shared/app-modules";
 import { useModuleVisibility } from "../../modules/ModuleVisibilityContext";
+import { canViewAgentStats } from "../../auth/agentStatsAccess";
 
 interface TourStep { title: string; description: string; target: string | null }
 interface TargetRect { top: number; left: number; right: number; bottom: number; width: number; height: number }
@@ -14,6 +15,7 @@ const descriptions: Record<AppModuleKey, string> = {
   "team.home": "Your starting point: check the team dashboard and operational snapshot.",
   "team.global-search": "Search across records and sections you are allowed to access. Use Ctrl or Command + K to focus search.",
   "team.leaderboard": "See the team’s month-to-date sales results, ranked by appointments shown.",
+  "team.agent-stats": "Managers and team leads can review the live and month-to-date activity for all sales agents.",
   "team.bookings": "Create and track bookings from the shared team queue.",
   "team.calendar": "See the team schedule and upcoming work in one place.",
   "team.escalations": "Raise and follow escalations, report bugs, and submit feature requests.",
@@ -43,7 +45,7 @@ export function ProductTour({ onOpenMobileNav, onCloseMobileNav }: { onOpenMobil
   const launchedFor = useRef<string | null>(null);
 
   const steps = useMemo<TourStep[]>(() => {
-    const visibleModules = APP_MODULES.filter((module) => isEnabled(module.key) && (module.key !== "team.team-email" || (employeeRole ? canSendTeamEmail(employeeRole) : false)));
+    const visibleModules = APP_MODULES.filter((module) => isEnabled(module.key) && (module.key !== "team.team-email" || (employeeRole ? canSendTeamEmail(employeeRole) : false)) && (module.key !== "team.agent-stats" || canViewAgentStats(employeeRole)));
     const tourSteps: TourStep[] = [{ title: "Welcome to Bark", description: "This quick tour shows you the main sections of your workspace. Use Next to move through it, or skip and replay the tour later from your profile menu.", target: null }];
     for (const module of visibleModules) {
       if (module.group === "Pawcare" && !tourSteps.some((step) => step.target === "pawcare-heading")) {

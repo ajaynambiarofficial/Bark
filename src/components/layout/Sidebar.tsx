@@ -1,4 +1,4 @@
-import { AlertCircle, BookOpen, CalendarDays, ChevronsLeft, ChevronsRight, FileText, House, Mail, Megaphone, MessageCircle, Pill, Settings2, Stethoscope, TestTube, Trophy, X } from "lucide-react";
+import { Activity, AlertCircle, BookOpen, CalendarDays, ChevronsLeft, ChevronsRight, FileText, House, Mail, Megaphone, MessageCircle, Pill, Settings2, Stethoscope, TestTube, Trophy, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { BarkLogo } from "../brand/BarkLogo";
 import { SidebarItem } from "./SidebarItem";
@@ -6,6 +6,7 @@ import type { Employee } from "../../types/auth";
 import { Avatar } from "../ui/Avatar";
 import { canSendTeamEmail } from "../../auth/teamEmailAccess";
 import { useModuleVisibility } from "../../modules/ModuleVisibilityContext";
+import { canViewAgentStats } from "../../auth/agentStatsAccess";
 
 interface SidebarProps {
   employee: Employee;
@@ -74,6 +75,7 @@ export function Sidebar({
   const teamModules = [
     { key: "team.home" as const, to: "/welcome", label: "Home", icon: House },
     { key: "team.leaderboard" as const, to: "/leaderboard", label: "Leaderboard", icon: Trophy },
+    ...(canViewAgentStats(employee.role) ? [{ key: "team.agent-stats" as const, to: "/agent-stats", label: "Agent Stats", icon: Activity }] : []),
     { key: "team.bookings" as const, to: "/bookings", label: "Bookings", icon: CalendarDays },
     { key: "team.calendar" as const, to: "/calendar", label: "Calendar", icon: CalendarDays },
     { key: "team.escalations" as const, to: "/escalations", label: "Escalations", icon: AlertCircle },

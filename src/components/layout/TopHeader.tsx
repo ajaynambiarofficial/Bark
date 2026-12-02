@@ -11,6 +11,7 @@ interface TopHeaderProps {
 const pageMeta: Record<string, { title: string; subtitle: string }> = {
   "/welcome": { title: "Home", subtitle: "Your Bark workspace" },
   "/leaderboard": { title: "Leaderboard", subtitle: "Month-to-date agent performance" },
+  "/agent-stats": { title: "Agent Stats", subtitle: "Team-wide sales performance" },
   "/bookings": { title: "Bookings", subtitle: "Bookings workspace" },
   "/calendar": { title: "Calendar", subtitle: "Team schedule" },
   "/guide": { title: "Guide", subtitle: "Escalations guide" },

@@ -25,6 +25,8 @@ import { ReportBugPage } from "../features/escalations/ReportBugPage";
 import { NoticeBoardPage } from "../pages/NoticeBoardPage";
 import { TeamEmailPage } from "../pages/TeamEmailPage";
 import { LeaderboardPage } from "../pages/LeaderboardPage";
+import { AgentStatsPage } from "../pages/AgentStatsPage";
+import { canViewAgentStats } from "../auth/agentStatsAccess";
 import { ModuleRoute, ModulesDisabledPage } from "../modules/ModuleRoute";
 
 function ProtectedRoute() {
@@ -40,6 +42,12 @@ function RootRedirect() {
   return <Navigate to={employee ? "/welcome" : "/login"} replace />;
 }
 
+function AgentStatsRoute() {
+  const { employee } = useAuth();
+  if (!canViewAgentStats(employee?.role)) return <Navigate to="/welcome" replace />;
+  return <ModuleRoute moduleKey="team.agent-stats"><AgentStatsPage /></ModuleRoute>;
+}
+
 export const router = createBrowserRouter([
   { path: "/", element: <RootRedirect /> },
   { path: "/login", element: <LoginPage /> },
@@ -52,6 +60,7 @@ export const router = createBrowserRouter([
         children: [
           { path: "/welcome", element: <ModuleRoute moduleKey="team.home"><WelcomePage /></ModuleRoute> },
           { path: "/leaderboard", element: <ModuleRoute moduleKey="team.leaderboard"><LeaderboardPage /></ModuleRoute> },
+          { path: "/agent-stats", element: <AgentStatsRoute /> },
           { path: "/bookings", element: <ModuleRoute moduleKey="team.bookings"><BookingsPage /></ModuleRoute> },
           { path: "/calendar", element: <ModuleRoute moduleKey="team.calendar"><CalendarPage /></ModuleRoute> },
           { path: "/escalations", element: <ModuleRoute moduleKey="team.escalations"><EscalationsPage /></ModuleRoute> },
