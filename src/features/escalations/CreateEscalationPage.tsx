@@ -3,6 +3,7 @@ import { useMemo, useRef, useState, useEffect, type DragEvent, type FormEvent } 
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { useAuth } from "../../auth/AuthContext";
 import { mockEmployees } from "../../data/employees";
+import { dataSources } from "../../config/data-sources";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
 import { acceptedAttachmentTypes, bugReportCategories, categoryDefinitions, clinics, formatSlaTarget, getSlaPolicy, MAX_ATTACHMENT_BYTES, routingOwnerIds, selectableCategories } from "./escalation.config";
@@ -26,6 +27,8 @@ interface FormState {
   linkedTicketId: string;
   customerPhone: string;
   appointmentId: string;
+  agentInvolved: string;
+  otherAgentName: string;
 }
 
 interface SpeechResultEvent {
@@ -46,7 +49,7 @@ interface SpeechRecognitionLike {
 type SpeechRecognitionConstructor = new () => SpeechRecognitionLike;
 type SpeechWindow = Window & { SpeechRecognition?: SpeechRecognitionConstructor; webkitSpeechRecognition?: SpeechRecognitionConstructor };
 
-const emptyForm: FormState = { issueType: "escalation", referenceType: "customer", category: "", module: "", channel: "", clinic: "", service: "", issueSubtype: "", customIssue: "", title: "", description: "", linkedTicketId: "", customerPhone: "", appointmentId: "" };
+const emptyForm: FormState = { issueType: "escalation", referenceType: "customer", category: "", module: "", channel: "", clinic: "", service: "", issueSubtype: "", customIssue: "", title: "", description: "", linkedTicketId: "", customerPhone: "", appointmentId: "", agentInvolved: "", otherAgentName: "" };
 const isCustomIssue = (value: string) => value === "Other / Not Listed" || value === "Others";
 
 function formatBytes(bytes: number) {
@@ -67,6 +70,7 @@ export function CreateEscalationPage() {
   const [searchParams] = useSearchParams();
   const standardMode = searchParams.get("mode") === "standard";
   const standardKind = searchParams.get("kind");
+  const isBugReport = standardMode && standardKind === "bug";
   const availableCategories = standardMode && standardKind === "bug" ? bugReportCategories : selectableCategories;
   const draftKey = `bark.escalation-draft.v1.${employee?.id ?? "unknown"}.${standardMode ? `standard-${standardKind === "feature" ? "feature" : "bug"}` : "escalation"}`;
   const initialDraft = useMemo(() => {
@@ -88,6 +92,9 @@ export function CreateEscalationPage() {
   const speechBaseDescriptionRef = useRef("");
   const [isListening, setIsListening] = useState(false);
   const [speechError, setSpeechError] = useState("");
+  const [agents, setAgents] = useState<Array<{ email: string; displayName: string }>>([]);
+  const [agentsLoading, setAgentsLoading] = useState(false);
+  const [agentsError, setAgentsError] = useState("");
 
   useEffect(() => () => {
     const recognition = speechRecognitionRef.current;
@@ -98,6 +105,21 @@ export function CreateEscalationPage() {
       recognition.abort();
     }
   }, []);
+
+  useEffect(() => {
+    if (!isBugReport) return undefined;
+    const controller = new AbortController();
+    setAgentsLoading(true);
+    void fetch(`${dataSources.internalApi.baseUrl}/dashboard/leaderboard-agents`, { credentials: "include", signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Could not load the agent list.");
+        return await response.json() as { data?: Array<{ email: string; displayName: string }> };
+      })
+      .then((result) => { setAgents(result.data ?? []); setAgentsError(""); })
+      .catch((cause) => { if (!controller.signal.aborted) setAgentsError(cause instanceof Error ? cause.message : "Could not load the agent list."); })
+      .finally(() => { if (!controller.signal.aborted) setAgentsLoading(false); });
+    return () => controller.abort();
+  }, [isBugReport]);
 
   useEffect(() => {
     const safeDraft = { ...form, customerPhone: "" };
@@ -198,6 +220,7 @@ export function CreateEscalationPage() {
       if (!/^[A-Z0-9-]{4,30}$/.test(form.linkedTicketId.replace(/\s+/g, "").toUpperCase())) next.linkedTicketId = "Enter a valid ticket ID using letters, numbers, or hyphens.";
       if (!/^\d{10}$/.test(form.customerPhone)) next.customerPhone = "Enter exactly 10 digits.";
     }
+    if (isBugReport && form.agentInvolved === "__other__" && !form.otherAgentName.trim()) next.otherAgentName = "Enter the agent name or description.";
     if (form.description.trim().length < 10) next.description = "Describe what happened and the assistance required (at least 10 characters).";
     setErrors(next);
     return Object.keys(next).length === 0;
@@ -209,7 +232,7 @@ export function CreateEscalationPage() {
     setPending(true);
     try {
       const input: CreateEscalationInput = {
-        issueType: form.issueType, referenceType: form.referenceType, title: form.title.trim(), description: form.description.trim(), category: form.category,
+        issueType: form.issueType, referenceType: form.referenceType, title: form.title.trim(), description: `${isBugReport && form.agentInvolved ? `Agent: ${form.agentInvolved === "__other__" ? form.otherAgentName.trim() : agents.find((agent) => agent.email === form.agentInvolved)?.displayName ?? form.agentInvolved}\n\n` : ""}${form.description.trim()}`, category: form.category,
         issueSubtype: form.issueSubtype, attachments,
         ...(form.module ? { module: form.module } : {}), ...(form.channel ? { channel: form.channel } : {}),
         ...(form.clinic ? { clinic: form.clinic } : {}), ...(form.service ? { service: form.service } : {}),
@@ -252,6 +275,8 @@ export function CreateEscalationPage() {
             {form.category === "clinicops" && <Field label="Clinic" required error={errors.clinic}><select className={fieldClass} value={form.clinic} onChange={(event) => setValue("clinic", event.target.value)}><option value="">Select clinic</option>{clinics.map((clinic) => <option key={clinic}>{clinic}</option>)}</select></Field>}
             {category.parents && <Field label={category.parentLabel ?? "Area"} required error={errors.parent}><select className={fieldClass} value={parentValue} onChange={(event) => selectParent(event.target.value)}><option value="">Select {category.parentLabel?.toLowerCase()}</option>{Object.keys(category.parents).map((parent) => <option key={parent}>{parent}</option>)}</select></Field>}
             <Field label="Issue" required error={errors.issueSubtype}><select className={fieldClass} disabled={Boolean(category.parents && !parentValue)} value={form.issueSubtype} onChange={(event) => selectIssue(event.target.value)}><option value="">Select issue</option>{issueOptions.map((issue) => <option key={issue}>{issue}</option>)}{form.category === "clinicops" && <option>Other / Not Listed</option>}</select></Field>
+            {isBugReport && <Field label="Agent involved" hint="Optional. Select Other if the agent is not listed."><select className={fieldClass} value={form.agentInvolved} onChange={(event) => { setValue("agentInvolved", event.target.value); if (event.target.value !== "__other__") setValue("otherAgentName", ""); }}><option value="">Select agent</option>{agents.map((agent) => <option key={agent.email} value={agent.email}>{agent.displayName}</option>)}<option value="__other__">Other</option></select>{agentsLoading && <span className="mt-1 block text-xs text-muted">Loading agents…</span>}{agentsError && <span role="status" className="mt-1 block text-xs text-warning">{agentsError}</span>}</Field>}
+            {isBugReport && form.agentInvolved === "__other__" && <Field label="Agent name or details" required error={errors.otherAgentName}><input className={fieldClass} value={form.otherAgentName} onChange={(event) => setValue("otherAgentName", event.target.value)} placeholder="Enter a name or describe who was involved" /></Field>}
             {isCustomIssue(form.issueSubtype) && <Field label="Custom issue description" required error={errors.customIssue}><input className={fieldClass} value={form.customIssue} onChange={(event) => setValue("customIssue", event.target.value)} /></Field>}
           </div>}
         </Card>
