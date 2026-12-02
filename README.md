@@ -1,6 +1,7 @@
 # Bark by Supertails
 
 Bark is a React operations workspace backed by an Express/TypeScript REST API and PostgreSQL. The backend provides secure sessions, server-enforced permissions, bookings, escalations, team calendar data, dashboards, administrative controls, and append-only audit history.
+<img width="1600" height="864" alt="image" src="https://github.com/user-attachments/assets/e6d50e28-61de-48ca-a0e4-83fa9ad26d52" />
 
 ## Local setup
 
