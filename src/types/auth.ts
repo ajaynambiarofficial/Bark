@@ -1,5 +1,6 @@
 export const employeeRoles = [
   "sales-agent",
+  "outsource-agent",
   "sales-team-lead",
   "sales-manager",
   "zonal-head",

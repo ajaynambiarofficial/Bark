@@ -11,6 +11,7 @@ export type PermissionKey = (typeof PERMISSIONS)[number];
 
 export const BUILT_IN_ROLES = {
   "sales-agent": { name: "Sales Agent", clearance: 10 },
+  "outsource-agent": { name: "Outsource Agent", clearance: 10 },
   "clinic-front-desk": { name: "Clinic Front Desk", clearance: 10 },
   doctor: { name: "Doctor", clearance: 20 },
   groomer: { name: "Groomer", clearance: 20 },
@@ -27,6 +28,7 @@ const common = ["dashboard:view:self", "bookings:view", "bookings:status:update"
 
 export const BUILT_IN_ROLE_PERMISSIONS: Record<keyof typeof BUILT_IN_ROLES, readonly string[]> = {
   "sales-agent": [...common, "bookings:create", "escalations:create"],
+  "outsource-agent": [...common, "bookings:create", "escalations:create"],
   "clinic-front-desk": [...common, "bookings:create", "bookings:update", "escalations:create"],
   doctor: common,
   groomer: [...common, "escalations:create"],

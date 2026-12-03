@@ -12,6 +12,7 @@ interface RolePermissions {
 
 export const escalationRolePermissions: Record<EmployeeRole, RolePermissions> = {
   "sales-agent": { viewTeam: false, transfer: false, tier2: false, tier3: false, close: false },
+  "outsource-agent": { viewTeam: false, transfer: false, tier2: false, tier3: false, close: false },
   "sales-team-lead": { viewTeam: true, transfer: true, tier2: true, tier3: false, close: true },
   "sales-manager": { viewTeam: true, transfer: true, tier2: true, tier3: true, close: true },
   "zonal-head": { viewTeam: true, transfer: true, tier2: true, tier3: true, close: true },

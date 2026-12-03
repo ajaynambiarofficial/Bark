@@ -10,6 +10,7 @@ interface RoleOption { key: string; name: string; active: boolean }
 const DEFAULT_SCOPE = "__default__";
 const MOCK_ROLES: RoleOption[] = [
   { key: "sales-agent", name: "Sales Agent", active: true },
+  { key: "outsource-agent", name: "Outsource Agent", active: true },
   { key: "clinic-front-desk", name: "Clinic Front Desk", active: true },
   { key: "doctor", name: "Doctor", active: true },
   { key: "groomer", name: "Groomer", active: true },

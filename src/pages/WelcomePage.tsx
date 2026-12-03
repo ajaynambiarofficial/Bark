@@ -47,6 +47,7 @@ export function WelcomePage() {
   const { employee } = useAuth();
   if (!employee) return null;
   const role = roleDefinitions[employee.role];
+  const isBookingAgent = employee.role === "sales-agent" || employee.role === "outsource-agent";
   const firstName = employee.displayName.replace(/^Dr\.\s+/, "").split(" ")[0] ?? employee.displayName;
 
   return (
@@ -58,9 +59,9 @@ export function WelcomePage() {
         action={employee.role === "sales-agent" ? <CallQualityScore /> : undefined}
       />
 
-      {employee.role === "sales-agent" && <BookingGoalTracker />}
+      {isBookingAgent && <BookingGoalTracker />}
 
-      {employee.role === "sales-agent" && <MyAgentGoals />}
+      {isBookingAgent && <MyAgentGoals />}
 
       <OperationalSummary />
 

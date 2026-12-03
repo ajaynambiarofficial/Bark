@@ -7,7 +7,7 @@ import { Card } from "../ui/Card";
 
 const refreshIntervalMs = 2 * 60 * 1000;
 const workbookUrl = `https://docs.google.com/spreadsheets/d/${dataSources.dashboardSheets.agentProductivity.spreadsheetId}/edit?usp=sharing`;
-const salesRoles = new Set<Employee["role"]>(["sales-agent", "sales-team-lead", "sales-manager", "zonal-head", "central-management", "system-administrator", "god"]);
+const salesRoles = new Set<Employee["role"]>(["sales-agent", "outsource-agent", "sales-team-lead", "sales-manager", "zonal-head", "central-management", "system-administrator", "god"]);
 
 function belongsToEmployee(agent: AgentProductivity, employee: Employee): boolean {
   const identifiers = [employee.displayName, employee.email.split("@")[0] ?? "", employee.email]
@@ -120,7 +120,7 @@ export function AgentProductivityDashboard({ employee }: { employee: Employee })
   const teamAgents = data?.agents ?? [];
   if (!salesRoles.has(employee.role)) return null;
 
-  const isOwnView = employee.role === "sales-agent";
+  const isOwnView = employee.role === "sales-agent" || employee.role === "outsource-agent";
   const kpis = [
     { label: isOwnView ? "My calls" : "Team calls", value: totalFor(agents, "calls"), icon: PhoneCall, tone: "bg-brand-soft text-brand-strong" },
     { label: "Tickets", value: totalFor(agents, "tickets"), icon: Activity, tone: "bg-info-soft text-info" },

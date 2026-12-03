@@ -6,6 +6,11 @@ export const roleDefinitions: Record<EmployeeRole, RoleDefinition> = {
     welcomeCopy: "Manage your operational escalations and stay connected with clinic teams.",
     permissions: ["escalations:view", "escalations:create"],
   },
+  "outsource-agent": {
+    label: "Outsource Agent",
+    welcomeCopy: "Manage your operational escalations and stay connected with clinic teams.",
+    permissions: ["escalations:view", "escalations:create"],
+  },
   "sales-team-lead": {
     label: "Sales Team Lead",
     welcomeCopy: "Stay on top of team escalations and coordinate timely resolutions.",
