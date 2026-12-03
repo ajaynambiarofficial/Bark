@@ -1,296 +1,200 @@
-# Bark by Supertails — Larping Bible
+# Bark by Supertails: Larping Bible
 
-This is a speaking guide for explaining Bark to people who understand software, even if you are not deeply technical yourself. It gives you the vocabulary, the system story, the honest status of each feature, and the answers to the questions people are most likely to ask.
+This is a plain-language briefing for introducing Bark to colleagues, managers, and technical reviewers. Use it to explain what the product does, how its main parts fit together, and where it depends on connected services. It is a project guide, not a claim that every integration is always available.
 
 ## The one-sentence explanation
 
-Bark is an internal operations workspace for Supertails that brings bookings, team scheduling, escalations, customer and Pawcare context, dashboards, and administration into one role-aware web application.
+Bark is Supertails’ internal operations workspace for team workflows and clinic services, with role-aware access, operational records, dashboards, and connected Google Workspace data.
 
 ## The 30-second version
 
-“Bark is a React and TypeScript web app used by operational teams. The browser talks to an Express REST API, and PostgreSQL is the source of truth for users, permissions, clinics, bookings, escalations, calendar events, configuration, and audit history. The important design choice is that permissions are enforced on the server, not just hidden in the UI. It is an MVP: the backend foundation and several workflows are real, while some older screens and prototype integrations are still being migrated.”
+“Bark puts our team and clinic workflows in one web app. Staff can coordinate bookings and calendars, raise and track escalations, read notices, use clinic and pricing references, and access team dashboards. Administrators manage people, access, modules, goals, and catalog configuration. The browser talks to a TypeScript API, and PostgreSQL stores Bark’s operational records. A few live dashboards and workbook integrations use Google Sheets, so those views depend on the correct Google connection and sheet data.”
 
 ## The mental model
 
-Think of Bark as three connected layers:
-
 ```text
-Person using Bark
-        |
-        v
-React single-page app in the browser
-        |
-        | HTTP requests under /api
-        v
-Express + TypeScript REST API
-        |
-        | Drizzle ORM and transactions
-        v
-PostgreSQL database
+Staff member or administrator
+            |
+            v
+React web application (Vite build)
+            |  HTTPS requests under /api
+            v
+Express + TypeScript API
+            |  Drizzle ORM and transactions
+            v
+PostgreSQL
+
+External connections: Google identity, Gmail API, and Google Sheets
 ```
 
-- The **frontend** is the dashboard and the screens people click.
-- The **API** is the rule-enforcing middle layer. It authenticates the user, checks permissions, validates input, applies business rules, and writes audit records.
-- **PostgreSQL** stores the operational truth. It protects important invariants such as booking conflicts and immutable audit history.
+- **The web app** shows pages and gathers input. It is not the final security boundary.
+- **The API** checks identity, permissions, input, and business rules before returning data or making changes.
+- **PostgreSQL** is the main store for Bark’s own user and operational records.
+- **Google Sheets** is a connected data source and reporting destination for specific workflows. It is not a replacement for the application database.
 
-This is called a **modular monolith**: one repository and one deployable API, organized into modules. It is deliberately simpler than a collection of microservices for the current team and product stage.
+Bark is a modular monolith: one application and API, organized into separate features. This keeps the system straightforward to deploy while the product continues to evolve.
 
-## What problem Bark solves
+## What Bark is for
 
-Bark is designed for work that crosses teams and clinics:
+Bark supports internal coordination across sales teams and clinics. It is not a public consumer shopping or appointment marketplace. The app combines team tools, Pawcare operations, clinic references, and administration in a single role-aware workspace.
 
-- A sales or front-desk employee books a service for a customer or pet.
-- A team member sees the shared calendar.
-- A problem becomes an escalation with an owner, priority, SLA, tier, comments, and history.
-- Managers see the operational picture appropriate to their scope.
-- Administrators manage access, clinics, workflows, settings, and audit history.
+## What people can do in Bark
 
-The product is not primarily a consumer pet-care storefront. It is an internal operations system with a Supertails-inspired visual identity.
+### Team
 
-## Technology stack, in plain English
-
-| Area | Technology | What it does |
-|---|---|---|
-| Language | TypeScript | Adds types to frontend and backend code. |
-| Browser UI | React 19 | Renders the single-page application. |
-| Frontend tooling | Vite 6 | Runs the development server and builds the browser bundle. |
-| Navigation | React Router | Maps URLs such as `/bookings` to screens. |
-| API server | Express 5 | Receives REST requests under `/api`. |
-| Database | PostgreSQL | Persists identity, operations, configuration, and audit data. |
-| Database access | Drizzle ORM | Defines tables in TypeScript and executes database queries. |
-| Validation | Zod | Validates environment variables, request bodies, parameters, and queries. |
-| Authentication | Node scrypt + opaque sessions | Hashes passwords and stores only session-token hashes. |
-| Testing | Vitest | Runs focused unit and guardrail tests. |
-| Local database | Docker Compose | Provides PostgreSQL for local development when Docker is available. |
-
-## Where the important code lives
-
-- `src/main.tsx` — browser entry point; mounts React.
-- `src/app/router.tsx` — URL-to-page map and protected-route boundary.
-- `src/components/` — reusable UI and application shell pieces.
-- `src/pages/` — major application screens.
-- `src/features/` — feature-specific pages, types, services, and adapters.
-- `src/auth/` — frontend authentication context and API/mock adapters.
-- `server/index.ts` — starts the API process.
-- `server/app.ts` — builds Express middleware and mounts API routes.
-- `server/routes/` — REST endpoints for auth, bookings, escalations, calendar, dashboard, customers, catalog, and admin.
-- `server/middleware/` — request context, origin checks, and authentication.
-- `server/auth/` — password, session, permission, role, and principal logic.
-- `server/db/schema.ts` — database table definitions.
-- `drizzle/` — committed forward-only SQL migrations.
-- `server/services/audit.service.ts` — writes audit events during important mutations.
-- `tests/` — password, escalation-policy, and database-guardrail tests.
-- `README.md` — setup and command reference.
-- `BACKEND_PLAN.md` — architecture, endpoint inventory, schema rationale, and rollout phases.
-- `PROJECT_AUDIT.md` — current health, known gaps, and verification evidence.
-
-## The main user-facing areas
-
-### Welcome dashboard
-
-The home area combines the application shell, profile context, operational summaries, and some legacy snapshot cards. The operational summary is backed by the API; some older goal and snapshot content is still hardcoded or snapshot-based and should not be presented as live reporting.
-
-### Bookings
-
-Bookings are one of the strongest end-to-end areas. The API supports listing, creating, viewing, rescheduling, assigning, and cancelling bookings. PostgreSQL protects against overlapping active appointments for the same staff member.
-
-### Calendar
-
-The team calendar reads and writes API-backed events. Editing is restricted by role and also checked by the backend. The frontend service translates between the UI’s date/time shape and the API’s timestamps.
-
-### Escalations
-
-An escalation represents an operational issue that needs accountable ownership and follow-through. It can have a reference, category, issue type, priority, SLA due time, owner, tier, status, comments, activity history, and clinic context.
-
-The backend supports authorization, assignment rules, SLA policies, tier changes, status transitions, comments, notifications-as-outbox rows, and audits. Important caveat: the current escalation pages still use the legacy local prototype service in places. That means the escalation UI is not yet fully connected to the PostgreSQL backend.
+- **Home:** review operational summaries, daily booking information, personal goals, and live agent productivity data when the source workbook is available.
+- **Global search:** find sections and records the signed-in user is allowed to access.
+- **Bookings and Calendar:** work with booking queues, clinic appointments, and shared schedule information.
+- **Escalations:** report a clinic issue, route it to an owner, follow its status and service-level target, add comments, and review its activity.
+- **Bug reports and feature requests:** submit issues through their own report modes and categories. Product areas such as Pawcare, Ameyo, Nugget, and Ticketing remain available in bug reporting while operational escalation routing uses Clinic Sales and Clinic Ops.
+- **Issue analytics:** summarize escalations, bugs, and feature requests from the reporting workbook. When Google Sheets is disconnected, the page can show connection or sync status instead of live analytics.
+- **Notice Board:** managers and other authorized staff can post notices with an expiry and importance; agents can view, comment on, and acknowledge notices.
+- **Team Email:** authorized staff can draft messages and select employees or teams. Sending uses the connected shared Gmail account. Drafts can remain available even when sending is not configured.
+- **Guide:** reference service and package details, clinic points of contact, locations, discounts, and a clinic finder.
+- **Leaderboard and Agent Stats:** show month-to-date results and broader agent statistics for permitted roles. Productivity and show metrics come from the CX Clinic Dashboard workbook, so they depend on its data and column structure.
 
 ### Pawcare
 
-Pawcare screens provide customer and pet context around appointments and records. Booking and appointments have meaningful backend-backed flows. Pharmacy is explicitly a placeholder. Diagnostics reads a published Google Sheet CSV in the browser and is not yet a PostgreSQL import workflow.
+- **Booking and Appointments:** support clinic-facing customer and appointment work, including customer/package context where available.
+- **Quote generator:** create estimates from Bark’s service catalog and clinic pricing.
+- **Clinic Chat:** coordinate clinic conversations.
+- **Diagnostics:** search laboratory, diagnostic imaging, procedures, and vaccination reference data from the pricing workbook.
+- **Pharmacy:** currently a placeholder; do not describe it as a complete pharmacy workflow.
 
-### Guide
+### Administration
 
-The Guide is a read-only local reference area for packages, services, and clinic information.
+The Admin Control Center includes user management, roles and access, agent goals, bulk actions, escalation and issue oversight, configuration, module visibility, and audit history. Visibility settings can hide sections for the company or selected roles. They affect what people see and can open through the app; permissions are still independently enforced by the server.
 
-### Admin Control Center
+## What stores data where?
 
-The admin area currently supports important user and audit inspection flows. The API surface is broader than the current UI and also includes roles, clinics, workflows, settings, feature flags, and session revocation. A complete admin UI is still future work.
+| Information | Primary source | What to say |
+| --- | --- | --- |
+| Accounts, roles, access, sessions | PostgreSQL | The API checks access on protected requests. |
+| Bookings, calendar events, escalations, comments, notices, email drafts, goals | PostgreSQL | These are Bark records, subject to each workflow’s permissions. |
+| Service catalog and prices | PostgreSQL plus the pricing workbook | Supported catalog data syncs between the two. If both sides changed since the prior sync, the workbook value is applied. |
+| Issue history and reporting | PostgreSQL plus the issue workbook | Bark queues issue updates and retries failed Sheets writes. The workbook supports reporting; it is not the session or booking database. |
+| Daily productivity, monthly show results | CX Clinic Dashboard workbook | These dashboard views reflect external source data and may lag or be unavailable. |
+| Diagnostics catalogue | Clinic pricing workbook | This is a reference feed, separate from appointment or medical-record storage. |
+| Clinic map tiles | OpenStreetMap | The map needs a network connection to retrieve map tiles. |
 
-## Authentication and authorization: how to explain it
+Some pages may display a clear unavailable or stale state when a Google connection is missing, source data is malformed, or the provider is down. A connected account alone does not guarantee that a sheet has the expected headers or current information.
 
-Authentication answers: “Who are you?” Authorization answers: “What are you allowed to do?” Bark treats those as separate checks.
+## Pricing sync: how to describe it
 
-1. A user submits an email and password.
-2. The server verifies the password using a memory-hard scrypt hash.
-3. The server creates a random opaque session token.
-4. The browser receives the token in an HttpOnly, SameSite cookie.
-5. Only a SHA-256 digest of the token is stored in PostgreSQL.
-6. On protected requests, the server loads the session and builds an authenticated principal.
-7. Routes check permissions, clearance, account status, clinic access, and sometimes ownership.
+The API checks the configured pricing workbook approximately once per minute when Google OAuth and spreadsheet access are configured. Supported tabs include Grooming, Consultation, Vaccinations, Surgeries, Laboratory, Diagnostics, and Packages. Sheet edits can update Bark’s catalog, and catalog edits in Bark can update the matching workbook row. If a workbook row and its Bark record both changed since the last sync snapshot, the workbook wins for that pass. Package rows are not made bookable just because they are synchronized.
 
-The frontend may hide a button for convenience, but that is not the security boundary. A user who calls the API directly still has to pass the server-side checks.
+Use the quote generator as a pricing workflow, and use the Guide as a staff-facing reference. If a displayed rate looks wrong, compare the clinic/service row, its source workbook row, the current sync state, and any clinic-specific price override before quoting. Never assume two screens are in sync without checking their current source and timestamp.
 
-### Roles and clearance
+## Escalations: a simple explanation
 
-Built-in roles include Sales Agent, Clinic Front Desk, Doctor, Groomer, Sales Team Lead, Clinic Manager, Sales Manager, Zonal Head, Central Management, System Administrator, and GOD / Super Admin.
+An escalation records an issue that needs clear ownership and follow-up. Depending on the selected form, it can include a title, description, category, clinic/service context, reporter, agent involved, priority, status, tier, target response time, comments, and activity history. The supported lifecycle includes new, assigned, in progress, awaiting response, resolved, closed, and reopened states, with transitions controlled by the workflow.
 
-Roles provide permissions and a clearance level. Clinic assignments further restrict which clinic data a person can access. GOD is a clearance level 100 role, but even GOD does not make audit history mutable: audit rows are append-only and PostgreSQL rejects updates and deletes.
+Clinic Sales and Clinic Ops are the current escalation routing choices. Bug reporting keeps additional product areas such as Ameyo and Nugget. The bug and feature request modes should be described separately from escalation routing even though analytics can report on all issue types together.
 
-## A request lifecycle you can narrate
+Issue updates can be queued for the shared Google workbook and retried after a Sheets failure. When configured, escalation email events are sent through Gmail. A successful database change, an email attempt, and a successful workbook write are different events; one does not prove the others succeeded.
 
-For a request such as `POST /api/bookings`:
+## Security: what to say
 
-1. The React page sends JSON with the session cookie.
-2. Express adds request context and logging, applies security headers, parses JSON, and checks the trusted origin for state-changing requests.
-3. Authentication middleware loads the session from the cookie.
-4. The route checks the required booking permission and clinic scope.
-5. Zod validates the body and route/query inputs.
-6. The handler applies booking rules and performs a transactional database write.
-7. PostgreSQL constraints provide a final integrity check, including overlap protection.
-8. The API returns a consistent response such as `{ "data": ... }`, or a structured error with a code, message, and request ID.
+Authentication asks, “Who signed in?” Authorization asks, “What can this person do?” Bark handles those separately.
 
-For an important mutation, the operational write and audit write happen in the same transaction. If the transaction fails, the audit record does not falsely claim that the operation succeeded.
+- Passwords are stored as scrypt hashes; raw passwords are not stored in the database.
+- Sessions use random opaque tokens. PostgreSQL stores a token digest, and the browser receives an HttpOnly, SameSite cookie.
+- The API checks permission, clearance, account state, clinic scope, and resource access. Hiding a button in React is not sufficient protection.
+- Mutating requests are restricted to trusted origins.
+- Administrative and operational changes can generate audit events. Audit history is designed to be append-only and protected from update and delete operations in PostgreSQL.
+- Tokens, app passwords, database passwords, OAuth secrets, and deploy-hook URLs belong in environment configuration, never in Git.
 
-## API conventions
+## A request lifecycle you can explain
 
-The API is REST-shaped and lives under `/api`.
+For a booking or escalation change:
 
-- Success responses use `{ "data": value }`.
-- List responses may include `meta` for pagination information.
-- Errors use `{ "error": { "code", "message", "requestId", "details?" } }`.
-- Authentication endpoints are under `/api/auth`.
-- Protected operational endpoints are mounted after the authentication middleware.
-- IDs are UUIDs.
-- State-changing production requests require the configured trusted `Origin`.
+1. The browser sends a request to the Express API with the user’s session cookie.
+2. The API identifies the session and checks the user’s permissions and scope.
+3. The route validates the request and applies its workflow rules.
+4. Drizzle performs the database operation, often in a transaction with an audit event.
+5. The API returns the saved record or a structured error.
+6. If the workflow also needs an external email or spreadsheet update, that integration runs separately and reports or retries its own result.
 
-Useful endpoint families include:
+This separation is why “the page saved” should not automatically be translated into “the email was delivered” or “the sheet updated.” Check the integration status for those outcomes.
 
-| Area | Examples |
-|---|---|
-| Authentication | `POST /api/auth/login`, `GET /api/auth/session`, `POST /api/auth/logout` |
-| Bookings | `GET/POST /api/bookings`, `POST /api/bookings/:id/reschedule` |
-| Escalations | `GET/POST /api/escalations`, status, assignment, tier, and comments routes |
-| Calendar | `GET/POST /api/calendar/events`, `PATCH/DELETE /api/calendar/events/:id` |
-| Customers | `GET /api/customers/search`, `GET /api/customers/:id/profile` |
-| Dashboard | `GET /api/dashboard/summary` |
-| Administration | `/api/admin/users`, roles, clinics, workflows, settings, and audit events |
+## Technology in plain English
 
-## Database story
+| Technology | Role |
+| --- | --- |
+| TypeScript | Shared language and type checking for the UI and API. |
+| React 19 | Builds the web interface from reusable components. |
+| Vite 6 | Runs the local frontend server and builds production assets. |
+| Express 5 | Hosts the REST API and, in production, the built app. |
+| PostgreSQL 16 | Stores application data and enforces database constraints. |
+| Drizzle ORM | Defines the typed database schema and runs queries. |
+| Zod | Validates server configuration and API inputs. |
+| Google APIs | Provide Google sign-in, Gmail sending, and spreadsheet access when configured. |
+| Leaflet / OpenStreetMap | Display the clinic finder map. |
+| Vitest | Runs the repository’s automated tests. |
 
-The schema is grouped around:
+## A good demo sequence
 
-- **Identity and access:** users, roles, permissions, role permissions, user overrides, clinics, and sessions.
-- **Customer operations:** customers, pets, health records, orders, services, and clinic service availability.
-- **Bookings:** bookings and booking history.
-- **Escalations:** escalations, comments, activity, ownership history, SLA policies, assignment rules, and notifications.
-- **Planning:** calendar events and dashboard aggregates.
-- **Governance:** application settings, feature flags, notification templates, and audit events.
+1. Sign in and show that the left navigation reflects the user’s role and enabled modules.
+2. Open Home and explain which cards come from Bark’s API and which metrics come from the live CX workbook.
+3. Open an escalation and show the owner, status, tier, comments, and activity history. Clarify that bug reports and feature requests use distinct report modes.
+4. Show the Notice Board and explain expiry, comments, and acknowledgement.
+5. Open the Guide or Quote Generator and explain where the catalog and prices come from.
+6. Show Agent Stats or Leaderboard to explain the workbook-fed team metrics and their refresh/availability dependency.
+7. If appropriate for the audience, show Admin Control Center and explain that server permissions remain the security boundary.
 
-The project uses forward-only migrations. The TypeScript schema is the design source; generated SQL in `drizzle/` is what applies changes to PostgreSQL.
+Avoid demoing a live send or a spreadsheet update without confirming the connected account and current integration status first.
 
-## What is real, what is partial, and what is not yet production-ready
+## Questions people may ask
 
-| Area | Honest current description |
-|---|---|
-| Authentication | Backend-backed with an explicit opt-in mock adapter for the old fixture login. |
-| Bookings | Database-backed MVP with validation and conflict protection. |
-| Calendar | Database-backed with server-side edit permissions. |
-| Escalations | Backend APIs are substantial, but the SPA still has legacy local/prototype integration. |
-| Dashboard | Live operational summary exists; some older cards are hardcoded snapshots. |
-| Pawcare Booking/Appointments | Meaningful customer/profile and calendar flows exist. |
-| Pawcare Pharmacy | Placeholder screen. |
-| Diagnostics | Browser-side read-only Google Sheet CSV reader. |
-| Notifications | Rows are written to an outbox; no email worker or delivery guarantee exists yet. |
-| Admin | Important user/audit UI exists; the API and UI are not feature-complete. |
-| Production deployment | Not complete until PostgreSQL, HTTPS, trusted origins, strong secrets, least-privilege credentials, backups, and monitoring are supplied. |
+### “Is everything stored in Google Sheets?”
 
-The safest phrase when presenting this is: **“The repository contains a working backend MVP and an incremental frontend migration; not every visible screen is yet an end-to-end production workflow.”**
+No. PostgreSQL stores Bark’s operational records. Google Sheets are used for selected external metrics, diagnostics reference data, pricing synchronization, and issue reporting.
 
-## Local setup and demo flow
+### “If a notice or escalation is saved, did the email go out?”
 
-Requirements: Node.js 20+, npm, and Docker Desktop or PostgreSQL 16.
+Not necessarily. Saving the record and delivering email are separate steps. Email requires the shared Gmail account and the relevant event configuration to be working.
+
+### “Can every employee see every module?”
+
+No. Modules can be hidden by company or role settings, and API permissions and clinic scope are checked separately.
+
+### “Are the metrics live?”
+
+They reflect the connected workbook and its refresh cadence. The app can refresh its read periodically, but source-sheet updates, formulas, access, and data quality affect what appears.
+
+### “Can we change pricing from either place?”
+
+Supported catalog fields synchronize between Bark’s admin catalog and the pricing workbook. If both sides changed since the previous sync, the sheet’s version is applied. Check the source row and sync logs when investigating a mismatch.
+
+### “Is the entire product finished?”
+
+Bark includes multiple working team, Pawcare, admin, and integration workflows, but the product continues to evolve. Pharmacy is currently a placeholder, and external-data features depend on Google authorization and workbook quality. Describe capabilities by checking the current screen and source rather than promising that every module is complete.
+
+## Local development quick reference
+
+Requirements are Node.js 20+, npm, and Docker Desktop or PostgreSQL 16. From PowerShell:
 
 ```powershell
+npm install
 Copy-Item .env.example .env
+# Set a unique GOD_PASSWORD in .env before seeding.
 docker compose up -d postgres
 npm run db:migrate
 npm run db:seed
 ```
 
-Run the API and frontend in separate terminals:
+Run `npm run dev:api` and `npm run dev` in separate terminals, then open <http://localhost:5173>. Useful repository checks are `npm run typecheck`, `npm test`, and `npm run build`.
 
-```powershell
-npm run dev:api
-npm run dev
-```
+## Words to use precisely
 
-Open `http://localhost:5173` and sign in using the configured `GOD_EMAIL` and `GOD_PASSWORD`.
+- **Authentication:** verifying a user’s identity.
+- **Authorization:** deciding whether that user may perform an action.
+- **Module visibility:** deciding whether a section appears or can be opened; it does not grant API permission.
+- **SLA:** a target time associated with responding to or handling an issue.
+- **Outbox / queued sync:** a durable update awaiting external delivery; it is not proof of delivery.
+- **Source of truth:** the system that owns a particular record or field. Bark and connected workbooks have different responsibilities.
+- **Audit event:** a record of a significant action, separate from the operational record itself.
 
-Useful checks:
+## Final summary
 
-```powershell
-npm run typecheck
-npm test
-npm run build
-```
-
-The Vite development server proxies `/api` to port 3000. The mock authentication path is only selected when `VITE_USE_MOCK_AUTH=true` is explicitly set.
-
-## How to give the demo
-
-Use this sequence:
-
-1. Start at the login page and explain that the session is issued by the API.
-2. Show the application shell and explain that the visible navigation is role-aware convenience, not the real security boundary.
-3. Open Bookings and describe the request path: page → API → permission check → validation → PostgreSQL.
-4. Open Calendar and explain shared operational scheduling.
-5. Open Escalations and describe owner, SLA, tier, comments, and activity history. Say clearly that the current UI migration is incomplete if asked whether every action is PostgreSQL-backed.
-6. Show Admin only if the audience wants governance and access control; explain that the admin UI is partial even though the API surface is broader.
-7. End with the audit story: important mutations are recorded transactionally, and audit history cannot be updated or deleted through the application.
-
-## Questions technically minded people may ask
-
-### “Why not microservices?”
-
-The current product is a modular monolith. It keeps deployment, transactions, authorization, and local development manageable while still separating domains in code. Microservices would add operational complexity before the current workflows and contracts are fully stable.
-
-### “Is the frontend secure if it hides buttons?”
-
-No security claim depends on hidden buttons. The Express API checks the authenticated principal, permissions, clearance, clinic grants, account status, and resource access on the server.
-
-### “Can an administrator edit the audit log?”
-
-The intended answer is no. Audit events are append-only, the API exposes inspection rather than mutation, and the PostgreSQL migration adds a trigger that rejects updates and deletes.
-
-### “Are notifications actually sent?”
-
-Not yet. A successful escalation mutation creates a notification/outbox row. A worker, provider integration, retry policy, and delivered state are still future work.
-
-### “Is every page using the database?”
-
-No. Bookings and Calendar are database-backed. Escalations have a real backend but the legacy SPA adapter is still being replaced. Pharmacy is a placeholder, Diagnostics reads a Google Sheet CSV, and some dashboard cards are snapshots.
-
-### “Has the database been tested live?”
-
-The code has static checks and focused tests, but live migration and PostgreSQL integration verification require a running PostgreSQL instance. If the local environment lacks Docker/PostgreSQL, say that plainly.
-
-### “What is the next highest-value engineering task?”
-
-Finish replacing the escalation mock adapter with a typed REST adapter, then add PostgreSQL integration tests for authorization, transitions, comments, SLA behavior, booking conflicts, transaction rollback, and audit immutability.
-
-## Words to use correctly
-
-- **Authentication:** proving identity.
-- **Authorization:** deciding what an authenticated identity may do.
-- **Permission:** a named capability such as `bookings:create`.
-- **Clearance:** a numeric hierarchy used for higher-level authority checks.
-- **Clinic scope:** the clinics whose records a user may access.
-- **SLA:** service-level agreement; here, a target response or resolution window for an escalation.
-- **Outbox:** a durable database row saying that a notification should be delivered later; it is not proof of delivery.
-- **Audit event:** an append-only record of an important mutation.
-- **Adapter:** a boundary that lets the UI talk to a particular data source, such as the API or the explicit mock service.
-- **MVP:** minimum viable product; a usable first increment, not a claim of full production completeness.
-
-## The final honest summary
-
-Bark has a credible foundation for an internal operations platform: typed React and Express code, PostgreSQL persistence, structured REST endpoints, server-side authorization, transactional audit writes, and focused tests. It should be presented as an evolving backend MVP with a partially migrated frontend. The strongest story is not that every screen is finished; it is that the architecture makes the unfinished boundaries visible and gives the team a clear path to complete them safely.
+Bark is a role-aware operations app built on React, Express, TypeScript, and PostgreSQL. Its core workflows are supported by a real API and database, while selected reporting and reference experiences connect to Google Sheets. The accurate story is that Bark centralizes team operations and clinic workflows, with explicit boundaries between saved application data and external email or spreadsheet delivery.
