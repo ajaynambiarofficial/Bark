@@ -1,5 +1,5 @@
-import { ArrowLeft, ArrowRightLeft, Bell, CheckCircle2, Clock3, Eye, EyeOff, FileText, MessageSquare, Printer, RotateCcw, ShieldAlert, TrendingUp, UserRound } from "lucide-react";
-import { useEffect, useState } from "react";
+import { ArrowLeft, ArrowRightLeft, Bell, CheckCircle2, Clock3, Eye, EyeOff, FileText, MessageSquare, Paperclip, Printer, RotateCcw, ShieldAlert, TrendingUp, UploadCloud, UserRound } from "lucide-react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import type { ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import { useAuth } from "../../auth/AuthContext";
@@ -7,12 +7,13 @@ import { Avatar } from "../../components/ui/Avatar";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
 import { categoryDefinitions, statusTransitions } from "./escalation.config";
-import { escalationService } from "./escalation.service";
+import { escalationAttachmentService, escalationService } from "./escalation.service";
 import { dataSources } from "../../config/data-sources";
 import { canComment, canIncreaseTier, canTransfer, canTransitionStatus } from "./escalation.permissions";
-import type { CommentVisibility, Escalation, EscalationActivity, EscalationStatus } from "./escalation.types";
+import type { AttachmentMetadata, CommentVisibility, Escalation, EscalationActivity, EscalationStatus } from "./escalation.types";
 import { maskCustomerPhone } from "./escalation.types";
 import { Modal, PriorityBadge, SlaIndicator, StatusBadge, TierBadge, fieldClass, labelClass } from "./EscalationUi";
+import { acceptedAttachmentTypes, MAX_ATTACHMENT_BYTES } from "./escalation.config";
 
 type DialogState = "comment" | "transfer" | "tier" | "resolve" | "reopen" | null;
 
@@ -47,6 +48,10 @@ export function EscalationDetailPage() {
   const [visibility, setVisibility] = useState<CommentVisibility>("internal");
   const [ownerId, setOwnerId] = useState("");
   const [showCustomerPhone, setShowCustomerPhone] = useState(false);
+  const [pendingAttachments, setPendingAttachments] = useState<AttachmentMetadata[]>([]);
+  const [uploadingAttachments, setUploadingAttachments] = useState(false);
+  const attachmentInputRef = useRef<HTMLInputElement>(null);
+  const pendingFilesRef = useRef(new Map<string, File>());
 
   useEffect(() => {
     if (!employee) return;
@@ -82,6 +87,48 @@ export function EscalationDetailPage() {
   };
 
   const nextStatuses = statusTransitions[item.status];
+  const canAddAttachments = item.reporter.id === employee.id || item.accountableOwner.id === employee.id || canTransfer(employee, item);
+  const uploadAttachments = async (queue: AttachmentMetadata[]) => {
+    if (!queue.length || uploadingAttachments) return;
+    setUploadingAttachments(true);
+    setActionError(null);
+    const remaining = [...queue];
+    try {
+      while (remaining.length) {
+        const attachment = remaining[0]!;
+        const file = pendingFilesRef.current.get(attachment.id);
+        if (!file) throw new Error(`Choose ${attachment.name} again to retry the upload.`);
+        const uploaded = await escalationAttachmentService.uploadAttachment(item.id, attachment, file);
+        setItem((current) => current ? { ...current, attachments: [...current.attachments.filter((entry) => entry.id !== uploaded.id), uploaded], updatedAt: new Date().toISOString() } : current);
+        pendingFilesRef.current.delete(attachment.id);
+        remaining.shift();
+        setPendingAttachments([...remaining]);
+      }
+    } catch (caught) {
+      setPendingAttachments([...remaining]);
+      setActionError(caught instanceof Error ? caught.message : "The attachment could not be uploaded. Retry the upload.");
+    } finally { setUploadingAttachments(false); }
+  };
+  const selectAttachments = (event: ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(event.target.files ?? []);
+    event.target.value = "";
+    if (!files.length) return;
+    const next: AttachmentMetadata[] = [];
+    let validationMessage = "";
+    for (const file of files) {
+      if (!acceptedAttachmentTypes.includes(file.type)) { validationMessage = `${file.name} is not a supported image or document.`; continue; }
+      if (!file.size || file.size > MAX_ATTACHMENT_BYTES) { validationMessage = `${file.name} must be between 1 byte and 8 MB.`; continue; }
+      if (item.attachments.length + pendingAttachments.length + next.length >= 10) { validationMessage = "An issue can have up to 10 attachments."; break; }
+      const id = crypto.randomUUID();
+      next.push({ id, name: file.name, size: file.size, type: file.type });
+      pendingFilesRef.current.set(id, file);
+    }
+    if (validationMessage) setActionError(validationMessage);
+    if (next.length) {
+      setPendingAttachments((current) => [...current, ...next]);
+      void uploadAttachments([...pendingAttachments, ...next]);
+    }
+  };
   return (
     <div className="space-y-6">
       <Link to="/escalations" className="inline-flex min-h-10 items-center gap-2 text-sm font-semibold text-secondary hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"><ArrowLeft size={17} />Back to Escalations</Link>
@@ -106,7 +153,7 @@ export function EscalationDetailPage() {
           <Card className="p-5 sm:p-6"><h2 className="font-semibold text-primary">Issue information</h2><dl className="mt-5 grid gap-x-6 gap-y-5 sm:grid-cols-2 lg:grid-cols-3">
             <Info term="Reporter" value={item.reporter.displayName} detail={item.reporter.roleLabel} /><Info term="Originating department" value={item.originatingDepartment} /><Info term="Assigned clinic" value={item.clinic ?? "Not applicable"} /><Info term="Responsible department" value={item.responsibleDepartment} /><Info term="Assigned team" value={item.assignedTeam} /><Info term="Accountable owner" value={item.accountableOwner.displayName} detail={item.accountableOwner.roleLabel} /><Info term="Linked ticket ID" value={item.linkedTicketId ?? "Internal issue"} /><Info term="Appointment ID" value={item.appointmentId ?? "Not provided"} /><CustomerPhoneInfo value={item.customerPhone} shown={showCustomerPhone} onToggle={() => setShowCustomerPhone((current) => !current)} /><Info term="Category" value={categoryDefinitions[item.category].name} /><Info term="Channel / Service" value={item.channel ?? item.service ?? item.module ?? "Direct issue"} /><Info term="Issue subtype" value={item.customIssue || item.issueSubtype} /><Info term="Created" value={formatDate(item.createdAt)} /><Info term="Last updated" value={formatDate(item.updatedAt)} /></dl></Card>
           <Card className="p-5 sm:p-6"><h2 className="font-semibold text-primary">Description</h2><p className="mt-4 whitespace-pre-wrap text-sm leading-7 text-secondary">{item.description || "No additional description was supplied."}</p></Card>
-          <Card className="p-5 sm:p-6"><h2 className="font-semibold text-primary">Attachments</h2>{item.attachments.length ? <ul className="mt-4 space-y-3">{item.attachments.map((attachment) => { const url = `${dataSources.internalApi.baseUrl}/escalations/${encodeURIComponent(item.id)}/attachments/${encodeURIComponent(attachment.id)}`; return <li key={attachment.id} className="rounded-[var(--radius-md)] border border-default p-3">{attachment.driveFileId ? <><div className="flex items-center gap-3"><FileText size={18} className="shrink-0 text-muted" /><div className="min-w-0"><a href={url} target="_blank" rel="noreferrer" className="break-all text-sm font-semibold text-brand-strong underline">{attachment.name}</a><p className="text-xs text-muted">{Math.ceil(attachment.size / 1024)} KB · stored privately in Google Drive</p></div></div>{attachment.type.startsWith("image/") && <a href={url} target="_blank" rel="noreferrer" className="mt-3 block"><img src={url} alt={attachment.name} loading="lazy" className="max-h-96 max-w-full rounded-lg border border-default object-contain" /></a>}</> : <div className="flex items-center gap-3"><FileText size={18} className="shrink-0 text-muted" /><div><p className="text-sm font-semibold text-primary">{attachment.name}</p><p className="text-xs text-muted">{Math.ceil(attachment.size / 1024)} KB · file content is unavailable for this older issue</p></div></div>}</li>; })}</ul> : <p className="mt-3 text-sm text-muted">No attachments are recorded.</p>}</Card>
+          <Card className="p-5 sm:p-6"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-semibold text-primary">Attachments</h2><p className="mt-1 text-xs text-secondary">Files are stored privately in the Bark Google Drive.</p></div>{canAddAttachments && <><input ref={attachmentInputRef} type="file" multiple className="sr-only" accept={acceptedAttachmentTypes.join(",")} onChange={selectAttachments} /><Button type="button" variant="secondary" disabled={uploadingAttachments || item.attachments.length + pendingAttachments.length >= 10} icon={uploadingAttachments ? <span className="size-4 animate-spin rounded-full border-2 border-current border-r-transparent" /> : <Paperclip size={15} />} onClick={() => attachmentInputRef.current?.click()}>{uploadingAttachments ? "Uploading…" : "Add attachments"}</Button></>}</div>{item.attachments.length ? <ul className="mt-4 space-y-3">{item.attachments.map((attachment) => { const url = `${dataSources.internalApi.baseUrl}/escalations/${encodeURIComponent(item.id)}/attachments/${encodeURIComponent(attachment.id)}`; return <li key={attachment.id} className="rounded-[var(--radius-md)] border border-default p-3">{attachment.driveFileId ? <><div className="flex items-center gap-3"><FileText size={18} className="shrink-0 text-muted" /><div className="min-w-0"><a href={url} target="_blank" rel="noreferrer" className="break-all text-sm font-semibold text-brand-strong underline">{attachment.name}</a><p className="text-xs text-muted">{Math.ceil(attachment.size / 1024)} KB · stored privately in Google Drive</p></div></div>{attachment.type.startsWith("image/") && <a href={url} target="_blank" rel="noreferrer" className="mt-3 block"><img src={url} alt={attachment.name} loading="lazy" className="max-h-96 max-w-full rounded-lg border border-default object-contain" /></a>}</> : <div className="flex items-center gap-3"><FileText size={18} className="shrink-0 text-muted" /><div><p className="text-sm font-semibold text-primary">{attachment.name}</p><p className="text-xs text-muted">{Math.ceil(attachment.size / 1024)} KB · file content is unavailable for this older issue</p></div></div>}</li>; })}</ul> : <p className="mt-3 text-sm text-muted">No attachments are recorded.</p>}{pendingAttachments.length > 0 && <div className="mt-4 rounded-[var(--radius-md)] border border-info-border bg-info-soft p-3"><p className="text-sm font-semibold text-info">Uploads waiting to finish</p><ul className="mt-2 space-y-2">{pendingAttachments.map((attachment) => <li key={attachment.id} className="flex items-center justify-between gap-3 text-sm"><span className="truncate">{attachment.name}</span><span className="shrink-0 text-xs">{uploadingAttachments ? "Uploading…" : "Ready to retry"}</span></li>)}</ul>{!uploadingAttachments && <Button type="button" className="mt-3" variant="secondary" onClick={() => void uploadAttachments(pendingAttachments)} icon={<UploadCloud size={15} />}>Retry upload</Button>}</div>}</Card>
           <Card className="p-5 sm:p-6"><h2 className="font-semibold text-primary">Comments</h2>{item.comments.length ? <ul className="mt-4 space-y-4">{item.comments.map((entry) => <li key={entry.id} className="flex gap-3"><Avatar name={entry.author.displayName} size="sm" /><div className="min-w-0 flex-1 rounded-[var(--radius-md)] bg-subtle p-3"><div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-semibold text-primary">{entry.author.displayName}</p><span className="text-xs text-muted">{entry.visibility === "internal" ? "Internal" : "Shared with involved teams"} · {formatDate(entry.createdAt)}</span></div><p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-secondary">{entry.body}</p></div></li>)}</ul> : <p className="mt-3 text-sm text-muted">No comments yet.</p>}</Card>
         </div>
 

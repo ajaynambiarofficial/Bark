@@ -165,24 +165,23 @@ router.post("/:id/attachments/:attachmentId", requirePermission("escalations:cre
     throw new ApiError(403, "ATTACHMENT_UPLOAD_DENIED", "Only the reporter, owner, or an authorized lead can add attachments to this escalation.");
   }
   const metadata = record.attachmentMetadata.find((item) => item.id === attachmentId);
-  if (!metadata) throw new ApiError(404, "ATTACHMENT_NOT_FOUND", "The attachment was not found on this escalation.");
-  if (metadata.driveFileId) return response.json({ data: metadata });
-
   const mimeType = (request.header("content-type") ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
   if (!attachmentTypes.has(mimeType)) throw new ApiError(400, "ATTACHMENT_TYPE_UNSUPPORTED", "Choose a PNG, JPEG, WEBP, PDF, or plain text file.");
   const content = Buffer.isBuffer(request.body) ? request.body : Buffer.alloc(0);
   validateAttachmentBytes(content, mimeType);
   const name = safeAttachmentName(request.header("x-file-name"));
-  if (name !== metadata.name || content.length !== metadata.size || mimeType !== metadata.type) {
+  if (metadata?.driveFileId) return response.json({ data: metadata });
+  if (metadata && (name !== metadata.name || content.length !== metadata.size || mimeType !== metadata.type)) {
     throw new ApiError(400, "ATTACHMENT_METADATA_MISMATCH", "The selected file no longer matches the attachment details. Remove it and choose it again.");
   }
+  if (!metadata && record.attachmentMetadata.length >= 10) throw new ApiError(400, "ATTACHMENT_LIMIT_REACHED", "An issue can have up to 10 attachments.");
 
   const driveFile = await uploadDriveAttachment({ id: attachmentId, name, mimeType, content });
-  const updatedMetadata = { ...metadata, driveFileId: driveFile.id };
+  const updatedMetadata = { ...(metadata ?? { id: attachmentId, name, size: content.length, type: mimeType }), driveFileId: driveFile.id };
   try {
     await db.transaction(async (transaction) => {
       await transaction.update(escalations).set({
-        attachmentMetadata: sql`(SELECT jsonb_agg(CASE WHEN attachment.value->>'id' = ${attachmentId} THEN attachment.value || jsonb_build_object('driveFileId', ${driveFile.id}) ELSE attachment.value END) FROM jsonb_array_elements(${escalations.attachmentMetadata}) AS attachment(value))`,
+        attachmentMetadata: sql`CASE WHEN EXISTS (SELECT 1 FROM jsonb_array_elements(${escalations.attachmentMetadata}) AS attachment(value) WHERE attachment.value->>'id' = ${attachmentId}) THEN (SELECT jsonb_agg(CASE WHEN attachment.value->>'id' = ${attachmentId} THEN attachment.value || jsonb_build_object('driveFileId', ${driveFile.id}) ELSE attachment.value END) FROM jsonb_array_elements(${escalations.attachmentMetadata}) AS attachment(value)) ELSE ${JSON.stringify([updatedMetadata])}::jsonb END`,
         updatedAt: new Date(),
       }).where(eq(escalations.id, id));
       await appendAudit(transaction, { actor, action: "escalation.attachment_uploaded", entityType: "escalation", entityId: id, newValue: { attachmentId, name, size: content.length, type: mimeType }, requestId: request.requestId, ipAddress: request.ip });
