@@ -1,5 +1,5 @@
-import { Router } from "express";
-import { aliasedTable, and, asc, desc, eq, gt, ilike, inArray, isNull, lt, or } from "drizzle-orm";
+import { raw, Router } from "express";
+import { aliasedTable, and, asc, desc, eq, gt, ilike, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../db/client.js";
 import { assignmentRules, clinics, escalationActivity, escalationComments, escalationOwnershipHistory, escalationSheetOutbox, escalations, notifications, roles, slaPolicies, users } from "../db/schema.js";
@@ -10,6 +10,8 @@ import { parseBody, parseQuery } from "../lib/validation.js";
 import { appendAudit } from "../services/audit.service.js";
 import { sendEscalationUpdateEmail } from "../services/escalation-email.service.js";
 import { wakeEscalationSheetSync } from "../services/escalation-sheet-sync.service.js";
+import { deleteDriveAttachment, downloadDriveAttachment, uploadDriveAttachment } from "../services/google-drive.service.js";
+import { mailboxStatus } from "../services/gmail-api.service.js";
 import type { AuthPrincipal } from "../auth/types.js";
 
 const router = Router();
@@ -17,13 +19,16 @@ const ownerUsers = aliasedTable(users, "escalation_owner");
 const reporterRoles = aliasedTable(roles, "escalation_reporter_role");
 const ownerRoles = aliasedTable(roles, "escalation_owner_role");
 const uuid = z.string().uuid();
+const attachmentMaxBytes = 8 * 1024 * 1024;
+const attachmentTypes = new Set(["image/png", "image/jpeg", "image/webp", "application/pdf", "text/plain"]);
+const rawAttachmentBody = raw({ type: () => true, limit: attachmentMaxBytes });
 const categories = ["pawcare", "nugget", "ameyo", "ticket", "clinicsales", "clinicops"] as const;
 const listSchema = z.object({ search: z.string().trim().max(120).optional(), status: z.enum(escalationStatuses).optional(), category: z.enum(categories).optional(), tier: z.coerce.number().int().min(1).max(3).optional(), clinicId: uuid.optional(), from: z.coerce.date().optional(), to: z.coerce.date().optional(), limit: z.coerce.number().int().min(1).max(100).default(30), offset: z.coerce.number().int().min(0).default(0) });
 const createSchema = z.object({
   issueType: z.enum(["standard", "escalation"]), referenceType: z.enum(["customer", "internal"]), title: z.string().trim().min(3).max(220), description: z.string().trim().min(10).max(10_000), category: z.enum(categories),
   issueSubtype: z.string().trim().min(2).max(180), customIssue: z.string().trim().max(1000).optional(), module: z.string().trim().max(100).optional(), channel: z.string().trim().max(100).optional(), service: z.string().trim().max(160).optional(),
   linkedTicketId: z.string().trim().max(80).optional(), customerPhone: z.string().trim().regex(/^\d{10}$/).optional(), appointmentId: z.string().trim().max(80).optional(), clinicId: uuid.optional(),
-  attachments: z.array(z.object({ name: z.string().trim().min(1).max(255), size: z.number().int().min(0).max(8 * 1024 * 1024), type: z.string().trim().min(1).max(128) })).max(10).default([]),
+  attachments: z.array(z.object({ id: uuid, name: z.string().trim().min(1).max(255), size: z.number().int().min(1).max(attachmentMaxBytes), type: z.string().trim().min(1).max(128) })).max(10).default([]),
 }).superRefine((input, context) => {
   if (input.category === "clinicsales" && input.issueSubtype === "Others" && !input.customIssue?.trim()) {
     context.addIssue({ code: "custom", path: ["customIssue"], message: "Describe the issue that is not listed." });
@@ -40,6 +45,30 @@ function reference() {
 
 function maskPhone(phone?: string) {
   return phone ? `${phone.slice(0, 2)}••••••${phone.slice(-2)}` : null;
+}
+
+function safeAttachmentName(value: string | undefined) {
+  if (!value || value.length > 1024) throw new ApiError(400, "ATTACHMENT_NAME_INVALID", "The attachment filename is invalid.");
+  let decoded: string;
+  try { decoded = decodeURIComponent(value); } catch { throw new ApiError(400, "ATTACHMENT_NAME_INVALID", "The attachment filename is invalid."); }
+  const name = decoded.replace(/[\\/\u0000-\u001f\u007f]/g, "_").trim();
+  if (!name || name.length > 255) throw new ApiError(400, "ATTACHMENT_NAME_INVALID", "The attachment filename is invalid.");
+  return name;
+}
+
+function validateAttachmentBytes(content: Buffer, type: string) {
+  if (!content.length || content.length > attachmentMaxBytes) throw new ApiError(413, "ATTACHMENT_SIZE_INVALID", "Attachments must be between 1 byte and 8 MB.");
+  let validText = false;
+  if (type === "text/plain" && !content.includes(0)) {
+    try { new TextDecoder("utf-8", { fatal: true }).decode(content); validText = true; } catch { validText = false; }
+  }
+  const valid = type === "image/png" ? content.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+    : type === "image/jpeg" ? content.length >= 3 && content[0] === 0xff && content[1] === 0xd8 && content[2] === 0xff
+      : type === "image/webp" ? content.length >= 12 && content.toString("ascii", 0, 4) === "RIFF" && content.toString("ascii", 8, 12) === "WEBP"
+        : type === "application/pdf" ? content.subarray(0, 5).toString("ascii") === "%PDF-"
+          : type === "text/plain" ? validText
+            : false;
+  if (!valid) throw new ApiError(400, "ATTACHMENT_CONTENT_INVALID", "The file content does not match its supported file type.");
 }
 
 function hasAccess(actor: AuthPrincipal, record: { reporterId: string; ownerId: string; clinicId: string | null; originatingDepartment: string; responsibleDepartment: string }) {
@@ -100,7 +129,7 @@ router.post("/", requirePermission("escalations:create"), async (request, respon
   const created = await db.transaction(async (transaction) => {
     const [record] = await transaction.insert(escalations).values({
       reference: reference(), issueType: input.issueType, referenceType: input.referenceType, title: input.title, description: input.description, category: input.category, module: input.module ?? null, channel: input.channel ?? null, service: input.service ?? null,
-      issueSubtype: input.issueSubtype, customIssue: input.customIssue ?? null, linkedTicketId: input.linkedTicketId?.toUpperCase() ?? null, customerPhone: input.customerPhone ?? null, customerPhoneMasked: maskPhone(input.customerPhone), appointmentId: input.appointmentId ?? null, attachmentMetadata: input.attachments.map((attachment) => ({ ...attachment, id: crypto.randomUUID() })), clinicId: input.clinicId ?? null,
+      issueSubtype: input.issueSubtype, customIssue: input.customIssue ?? null, linkedTicketId: input.linkedTicketId?.toUpperCase() ?? null, customerPhone: input.customerPhone ?? null, customerPhoneMasked: maskPhone(input.customerPhone), appointmentId: input.appointmentId ?? null, attachmentMetadata: input.attachments.map((attachment) => ({ ...attachment })), clinicId: input.clinicId ?? null,
       reporterId: actor.userId, ownerId: owner.id, originatingDepartment: actor.department, responsibleDepartment: owner.department, assignedTeam: rule.team ?? owner.department, tier: 1, priority: policy.priority, status: "Assigned", slaPolicyId: policy.id, slaDueAt: new Date(now.getTime() + policy.targetMinutes * 60_000),
     }).returning();
     if (!record) throw new ApiError(500, "ESCALATION_CREATE_FAILED", "The escalation could not be created.");
@@ -120,6 +149,67 @@ router.get("/owners", requirePermission("escalations:assign"), async (_request, 
   const records = await db.select({ id: users.id, displayName: users.displayName, email: users.email, role: roles.key, roleLabel: roles.name, department: users.department, assignment: users.assignment })
     .from(users).innerJoin(roles, eq(users.roleId, roles.id)).where(eq(users.accountStatus, "active")).orderBy(asc(users.displayName));
   response.json({ data: records });
+});
+
+router.get("/attachments/status", requirePermission("escalations:create"), async (_request, response) => {
+  const status = await mailboxStatus();
+  response.json({ data: { ready: status.driveConfigured && status.driveAuthorized, configured: status.driveConfigured, authorized: status.driveAuthorized, connectedEmail: status.connectedEmail } });
+});
+
+router.post("/:id/attachments/:attachmentId", requirePermission("escalations:create"), rawAttachmentBody, async (request, response) => {
+  const id = uuid.parse(request.params.id);
+  const attachmentId = uuid.parse(request.params.attachmentId);
+  const actor = request.auth!;
+  const record = await requireAccess(id, actor);
+  if (record.reporterId !== actor.userId && record.ownerId !== actor.userId && !actor.permissions.has("escalations:assign") && !actor.permissions.has("escalations:manage:any")) {
+    throw new ApiError(403, "ATTACHMENT_UPLOAD_DENIED", "Only the reporter, owner, or an authorized lead can add attachments to this escalation.");
+  }
+  const metadata = record.attachmentMetadata.find((item) => item.id === attachmentId);
+  if (!metadata) throw new ApiError(404, "ATTACHMENT_NOT_FOUND", "The attachment was not found on this escalation.");
+  if (metadata.driveFileId) return response.json({ data: metadata });
+
+  const mimeType = (request.header("content-type") ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
+  if (!attachmentTypes.has(mimeType)) throw new ApiError(400, "ATTACHMENT_TYPE_UNSUPPORTED", "Choose a PNG, JPEG, WEBP, PDF, or plain text file.");
+  const content = Buffer.isBuffer(request.body) ? request.body : Buffer.alloc(0);
+  validateAttachmentBytes(content, mimeType);
+  const name = safeAttachmentName(request.header("x-file-name"));
+  if (name !== metadata.name || content.length !== metadata.size || mimeType !== metadata.type) {
+    throw new ApiError(400, "ATTACHMENT_METADATA_MISMATCH", "The selected file no longer matches the attachment details. Remove it and choose it again.");
+  }
+
+  const driveFile = await uploadDriveAttachment({ id: attachmentId, name, mimeType, content });
+  const updatedMetadata = { ...metadata, driveFileId: driveFile.id };
+  try {
+    await db.transaction(async (transaction) => {
+      await transaction.update(escalations).set({
+        attachmentMetadata: sql`(SELECT jsonb_agg(CASE WHEN attachment.value->>'id' = ${attachmentId} THEN attachment.value || jsonb_build_object('driveFileId', ${driveFile.id}) ELSE attachment.value END) FROM jsonb_array_elements(${escalations.attachmentMetadata}) AS attachment(value))`,
+        updatedAt: new Date(),
+      }).where(eq(escalations.id, id));
+      await appendAudit(transaction, { actor, action: "escalation.attachment_uploaded", entityType: "escalation", entityId: id, newValue: { attachmentId, name, size: content.length, type: mimeType }, requestId: request.requestId, ipAddress: request.ip });
+    });
+  } catch (error) {
+    try { await deleteDriveAttachment(driveFile.id); } catch { /* Keep the original database failure; Drive cleanup is best-effort. */ }
+    throw error;
+  }
+  response.status(201).json({ data: updatedMetadata });
+});
+
+router.get("/:id/attachments/:attachmentId", requirePermission("escalations:view"), async (request, response) => {
+  const id = uuid.parse(request.params.id);
+  const attachmentId = uuid.parse(request.params.attachmentId);
+  const record = await requireAccess(id, request.auth!);
+  const attachment = record.attachmentMetadata.find((item) => item.id === attachmentId);
+  if (!attachment) throw new ApiError(404, "ATTACHMENT_NOT_FOUND", "The attachment was not found on this escalation.");
+  if (!attachment.driveFileId) throw new ApiError(404, "ATTACHMENT_FILE_MISSING", "This older escalation stores attachment details but no file content.");
+  const file = await downloadDriveAttachment(attachment.driveFileId);
+  const disposition = file.mimeType.startsWith("image/") ? "inline" : "attachment";
+  response.setHeader("content-type", file.mimeType);
+  response.setHeader("content-length", file.content.length);
+  response.setHeader("content-disposition", `${disposition}; filename*=UTF-8''${encodeURIComponent(attachment.name)}`);
+  response.setHeader("cache-control", "private, no-store");
+  response.setHeader("x-content-type-options", "nosniff");
+  response.setHeader("content-security-policy", "default-src 'none'; sandbox");
+  response.send(file.content);
 });
 
 router.get("/:id", requirePermission("escalations:view"), async (request, response) => {

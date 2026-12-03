@@ -24,6 +24,7 @@ export interface AttachmentMetadata {
   name: string;
   size: number;
   type: string;
+  driveFileId?: string | undefined;
 }
 
 export type ActivityType =

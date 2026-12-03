@@ -1,5 +1,5 @@
 import type { Employee } from "../../types/auth";
-import type { ActivityType, CommentVisibility, CreateEscalationInput, Escalation, EscalationStatus, EscalationTier, PersonSnapshot } from "./escalation.types";
+import type { ActivityType, AttachmentMetadata, CommentVisibility, CreateEscalationInput, Escalation, EscalationStatus, EscalationTier, PersonSnapshot } from "./escalation.types";
 import { dataSources } from "../../config/data-sources";
 
 type ApiPerson = { id: string; displayName: string; email?: string; role?: string; roleLabel?: string; department?: string; assignment?: string };
@@ -66,7 +66,7 @@ function mapRecord(source: ApiRecord, actor: Employee): Escalation {
     accountableOwner: owner, collaborators: [], tier: Number(row.tier) as EscalationTier, priority: String(row.priority) as Escalation["priority"], status: String(row.status) as EscalationStatus,
     createdAt, updatedAt: new Date(String(row.updatedAt)).toISOString(), slaTargetMinutes: Math.max(1, Math.round((Date.parse(slaDueAt) - Date.parse(createdAt)) / 60_000)), slaDueAt,
     resolvedAt: row.resolvedAt ? new Date(String(row.resolvedAt)).toISOString() : undefined,
-    attachments: (row.attachmentMetadata as Array<{ id: string; name: string; size: number; type: string }> | undefined) ?? [],
+    attachments: (row.attachmentMetadata as AttachmentMetadata[] | undefined) ?? [],
     comments: comments.map((comment) => ({ id: String(comment.id), author: person(comment.author, actor), body: String(comment.body), visibility: String(comment.visibility) as CommentVisibility, createdAt: new Date(String(comment.createdAt)).toISOString() })),
     activity: mappedActivity,
     ownershipHistory: history.map((entry) => ({ owner: person(entry.owner, actor), assignedBy: person(entry.assignedBy, actor), assignedAt: new Date(String(entry.assignedAt)).toISOString(), reason: String(entry.reason) })),
@@ -88,9 +88,20 @@ export const escalationApiService = {
     const created = await request<{ id: string }>("/escalations", { method: "POST", body: JSON.stringify({
       issueType: input.issueType, referenceType: input.referenceType, title: input.title, description: input.description, category: input.category,
       issueSubtype: input.issueSubtype, customIssue: input.customIssue, module: input.module, channel: input.channel, service: input.service,
-      linkedTicketId: input.linkedTicketId, customerPhone: input.customerPhone, appointmentId: input.appointmentId, attachments: input.attachments.map(({ name, size, type }) => ({ name, size, type })), ...(clinic ? { clinicId: clinic.id } : {}),
+      linkedTicketId: input.linkedTicketId, customerPhone: input.customerPhone, appointmentId: input.appointmentId, attachments: input.attachments.map(({ id, name, size, type }) => ({ id, name, size, type })), ...(clinic ? { clinicId: clinic.id } : {}),
     }) });
     return this.getEscalationById(created.id, actor);
+  },
+  async getAttachmentStatus(): Promise<{ configured: boolean; authorized: boolean; ready: boolean; connectedEmail: string | null }> {
+    return request("/escalations/attachments/status");
+  },
+  async uploadAttachment(escalationId: string, attachment: AttachmentMetadata, file: File): Promise<AttachmentMetadata> {
+    const response = await fetch(`${dataSources.internalApi.baseUrl}/escalations/${encodeURIComponent(escalationId)}/attachments/${encodeURIComponent(attachment.id)}`, {
+      method: "POST", credentials: "include", headers: { "content-type": file.type, "x-file-name": encodeURIComponent(file.name) }, body: file,
+    });
+    const body = await response.json().catch(() => null) as { data?: { id?: string; name?: string; mimeType?: string; size?: string }; error?: { message?: string } } | null;
+    if (!response.ok) throw new Error(body?.error?.message ?? "The attachment upload failed.");
+    return { ...attachment, driveFileId: body?.data?.id };
   },
   async updateEscalationStatus(id: string, status: EscalationStatus, actor: Employee, reason?: string): Promise<Escalation> {
     await request(`/escalations/${encodeURIComponent(id)}/status`, { method: "POST", body: JSON.stringify({ status, reason }) });

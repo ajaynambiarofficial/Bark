@@ -7,7 +7,7 @@ import { dataSources } from "../../config/data-sources";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
 import { acceptedAttachmentTypes, bugReportCategories, categoryDefinitions, clinics, formatSlaTarget, getSlaPolicy, MAX_ATTACHMENT_BYTES, routingOwnerIds, selectableCategories } from "./escalation.config";
-import { escalationService } from "./escalation.service";
+import { escalationAttachmentService, escalationService } from "./escalation.service";
 import { canCreateEscalation } from "./escalation.permissions";
 import type { AttachmentMetadata, CreateEscalationInput, EscalationCategory, IssueType, ReferenceType } from "./escalation.types";
 import { fieldClass, labelClass } from "./EscalationUi";
@@ -81,13 +81,16 @@ export function CreateEscalationPage() {
     return { ...emptyForm, ...(prefix ? { title: prefix } : {}), ...initialDraft, issueType: standardMode ? "standard" : "escalation", customerPhone: "" };
   });
   const [attachments, setAttachments] = useState<AttachmentMetadata[]>([]);
+  const [driveStatus, setDriveStatus] = useState<{ configured: boolean; authorized: boolean; ready: boolean; connectedEmail: string | null } | null>(null);
+  const [createdIssueId, setCreatedIssueId] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [attachmentError, setAttachmentError] = useState("");
   const [pending, setPending] = useState(false);
-  const [success, setSuccess] = useState<string | null>(null);
   const [draftRestored, setDraftRestored] = useState(Boolean(initialDraft));
   const [titleEdited, setTitleEdited] = useState(Boolean(initialDraft?.title || standardMode));
   const fileRef = useRef<HTMLInputElement>(null);
+  const attachmentFiles = useRef(new Map<string, File>());
+  const uploadedAttachmentIds = useRef(new Set<string>());
   const speechRecognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const speechBaseDescriptionRef = useRef("");
   const [isListening, setIsListening] = useState(false);
@@ -95,6 +98,12 @@ export function CreateEscalationPage() {
   const [agents, setAgents] = useState<Array<{ email: string; displayName: string }>>([]);
   const [agentsLoading, setAgentsLoading] = useState(false);
   const [agentsError, setAgentsError] = useState("");
+
+  useEffect(() => {
+    void escalationAttachmentService.getAttachmentStatus()
+      .then(setDriveStatus)
+      .catch(() => setDriveStatus({ configured: false, authorized: false, ready: false, connectedEmail: null }));
+  }, []);
 
   useEffect(() => () => {
     const recognition = speechRecognitionRef.current;
@@ -200,12 +209,17 @@ export function CreateEscalationPage() {
 
   const addFiles = (files: FileList | File[]) => {
     const next: AttachmentMetadata[] = [];
+    let validationError = "";
     for (const file of Array.from(files)) {
-      if (!acceptedAttachmentTypes.includes(file.type)) { setAttachmentError(`${file.name} is not a supported image or document.`); continue; }
-      if (file.size > MAX_ATTACHMENT_BYTES) { setAttachmentError(`${file.name} exceeds the ${formatBytes(MAX_ATTACHMENT_BYTES)} limit.`); continue; }
-      next.push({ id: `${file.name}-${file.lastModified}`, name: file.name, size: file.size, type: file.type });
+      if (!acceptedAttachmentTypes.includes(file.type)) { validationError = `${file.name} is not a supported image or document.`; continue; }
+      if (!file.size || file.size > MAX_ATTACHMENT_BYTES) { validationError = `${file.name} must be between 1 byte and ${formatBytes(MAX_ATTACHMENT_BYTES)}.`; continue; }
+      if (attachments.length + next.length >= 10) { validationError = "An issue can have up to 10 attachments."; break; }
+      const id = crypto.randomUUID();
+      next.push({ id, name: file.name, size: file.size, type: file.type });
+      attachmentFiles.current.set(id, file);
     }
-    if (next.length) { setAttachments((current) => [...current.filter((item) => !next.some((added) => added.id === item.id)), ...next]); setAttachmentError(""); }
+    if (next.length) setAttachments((current) => [...current, ...next]);
+    setAttachmentError(validationError);
   };
 
   const validate = () => {
@@ -228,23 +242,42 @@ export function CreateEscalationPage() {
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
-    if (!validate() || !form.category || pending) return;
+    if ((!createdIssueId && !validate()) || !form.category || pending) return;
+    if (!createdIssueId && attachments.length && !driveStatus?.ready) {
+      setAttachmentError("Google Drive uploads are not connected. Ask an administrator to reconnect Gmail from Team Email, then try again.");
+      return;
+    }
+    let issueAlreadyCreated = Boolean(createdIssueId);
     setPending(true);
     try {
-      const input: CreateEscalationInput = {
-        issueType: form.issueType, referenceType: form.referenceType, title: form.title.trim(), description: `${showAgentSelector && form.agentInvolved ? `Agent: ${form.agentInvolved === "__other__" ? form.otherAgentName.trim() : agents.find((agent) => agent.email === form.agentInvolved)?.displayName ?? form.agentInvolved}\n\n` : ""}${form.description.trim()}`, category: form.category,
-        issueSubtype: form.issueSubtype, attachments,
-        ...(form.module ? { module: form.module } : {}), ...(form.channel ? { channel: form.channel } : {}),
-        ...(form.clinic ? { clinic: form.clinic } : {}), ...(form.service ? { service: form.service } : {}),
-        ...(form.customIssue ? { customIssue: form.customIssue.trim() } : {}), ...(form.linkedTicketId ? { linkedTicketId: form.linkedTicketId } : {}),
-        ...(form.customerPhone ? { customerPhone: form.customerPhone } : {}), ...(form.appointmentId ? { appointmentId: form.appointmentId.trim().toUpperCase() } : {}),
-      };
-      const created = await escalationService.createEscalation(input, employee);
-      window.localStorage.removeItem(draftKey);
-      setSuccess(`${created.reference ?? created.id} created successfully. Opening the case…`);
-      window.setTimeout(() => navigate(`/escalations/${created.id}`, { replace: true }), 650);
+      let issueId = createdIssueId;
+      if (!issueId) {
+        const input: CreateEscalationInput = {
+          issueType: form.issueType, referenceType: form.referenceType, title: form.title.trim(), description: `${showAgentSelector && form.agentInvolved ? `Agent: ${form.agentInvolved === "__other__" ? form.otherAgentName.trim() : agents.find((agent) => agent.email === form.agentInvolved)?.displayName ?? form.agentInvolved}\n\n` : ""}${form.description.trim()}`, category: form.category,
+          issueSubtype: form.issueSubtype, attachments,
+          ...(form.module ? { module: form.module } : {}), ...(form.channel ? { channel: form.channel } : {}),
+          ...(form.clinic ? { clinic: form.clinic } : {}), ...(form.service ? { service: form.service } : {}),
+          ...(form.customIssue ? { customIssue: form.customIssue.trim() } : {}), ...(form.linkedTicketId ? { linkedTicketId: form.linkedTicketId } : {}),
+          ...(form.customerPhone ? { customerPhone: form.customerPhone } : {}), ...(form.appointmentId ? { appointmentId: form.appointmentId.trim().toUpperCase() } : {}),
+        };
+        const created = await escalationService.createEscalation(input, employee);
+        issueId = created.id;
+        issueAlreadyCreated = true;
+        setCreatedIssueId(issueId);
+        window.localStorage.removeItem(draftKey);
+      }
+      for (const attachment of attachments) {
+        if (attachment.driveFileId || uploadedAttachmentIds.current.has(attachment.id)) continue;
+        const file = attachmentFiles.current.get(attachment.id);
+        if (!file) throw new Error(`The local file ${attachment.name} is no longer available. Remove it and create a new issue with the file attached.`);
+        const uploaded = await escalationAttachmentService.uploadAttachment(issueId, attachment, file);
+        uploadedAttachmentIds.current.add(attachment.id);
+        setAttachments((current) => current.map((item) => item.id === attachment.id ? uploaded : item));
+      }
+      navigate(`/escalations/${issueId}`, { replace: true });
     } catch (caught) {
-      setErrors({ submit: caught instanceof Error ? caught.message : "Could not create the escalation." });
+      const detail = caught instanceof Error ? caught.message : "The operation failed.";
+      setErrors({ submit: issueAlreadyCreated ? `The issue was created, but an attachment could not be uploaded: ${detail} Select Retry upload to continue.` : detail });
     } finally { setPending(false); }
   };
 
@@ -298,16 +331,17 @@ export function CreateEscalationPage() {
         <Card className="p-5 sm:p-6">
           <div className="flex items-center gap-3"><span className="grid size-10 place-items-center rounded-[var(--radius-md)] bg-info-soft text-info"><Paperclip size={19} /></span><div><h2 className="font-semibold text-primary">Supporting attachments</h2><p className="text-sm text-secondary">Images, PDF, or text files up to {formatBytes(MAX_ATTACHMENT_BYTES)} each</p></div></div>
           <input ref={fileRef} type="file" multiple className="sr-only" accept={acceptedAttachmentTypes.join(",")} onChange={(event) => event.target.files && addFiles(event.target.files)} />
-          <button type="button" onClick={() => fileRef.current?.click()} onDragOver={(event) => event.preventDefault()} onDrop={(event: DragEvent<HTMLButtonElement>) => { event.preventDefault(); addFiles(event.dataTransfer.files); }} className="mt-4 flex min-h-28 w-full flex-col items-center justify-center rounded-[var(--radius-md)] border border-dashed border-input-hover bg-subtle px-4 text-center hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"><UploadCloud size={22} className="text-brand" /><span className="mt-2 text-sm font-semibold text-primary">Choose files or drop them here</span><span className="mt-1 text-xs text-muted">Metadata is available only during this demo session; files are not uploaded.</span></button>
+          <button type="button" disabled={Boolean(createdIssueId)} onClick={() => fileRef.current?.click()} onDragOver={(event) => event.preventDefault()} onDrop={(event: DragEvent<HTMLButtonElement>) => { event.preventDefault(); addFiles(event.dataTransfer.files); }} className="mt-4 flex min-h-28 w-full flex-col items-center justify-center rounded-[var(--radius-md)] border border-dashed border-input-hover bg-subtle px-4 text-center hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-60"><UploadCloud size={22} className="text-brand" /><span className="mt-2 text-sm font-semibold text-primary">Choose files or drop them here</span><span className="mt-1 text-xs text-muted">Files upload privately to the shared Bark Google Drive when you create the issue. Up to 10 files, {formatBytes(MAX_ATTACHMENT_BYTES)} each.</span></button>
+          {attachments.length > 0 && !driveStatus?.ready && <p role="status" className="mt-2 rounded-[var(--radius-md)] border border-warning-border bg-warning-soft p-3 text-sm text-warning">Drive is not connected for attachments yet. An administrator must enable Google Drive API and reconnect the shared Gmail account from Team Email.</p>}
+          {attachments.length > 0 && driveStatus?.ready && <p className="mt-2 text-xs text-secondary">Private Drive storage connected as {driveStatus.connectedEmail}; only users with access to this issue can view its attachments.</p>}
           {attachmentError && <p role="alert" className="mt-2 text-sm text-error">{attachmentError}</p>}
-          {attachments.length > 0 && <ul className="mt-3 space-y-2">{attachments.map((file) => <li key={file.id} className="flex items-center justify-between gap-3 rounded-[var(--radius-md)] border border-default p-3"><span className="flex min-w-0 items-center gap-3"><FileText size={18} className="shrink-0 text-muted" /><span className="min-w-0"><span className="block truncate text-sm font-semibold text-primary">{file.name}</span><span className="text-xs text-muted">{formatBytes(file.size)}</span></span></span><button type="button" onClick={() => setAttachments((current) => current.filter((item) => item.id !== file.id))} className="grid size-10 place-items-center rounded-lg text-muted hover:bg-hover hover:text-error focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus" aria-label={`Remove ${file.name}`}><Trash2 size={17} /></button></li>)}</ul>}
+          {attachments.length > 0 && <ul className="mt-3 space-y-2">{attachments.map((file) => <li key={file.id} className="flex items-center justify-between gap-3 rounded-[var(--radius-md)] border border-default p-3"><span className="flex min-w-0 items-center gap-3"><FileText size={18} className="shrink-0 text-muted" /><span className="min-w-0"><span className="block truncate text-sm font-semibold text-primary">{file.name}</span><span className="text-xs text-muted">{formatBytes(file.size)}{file.driveFileId || uploadedAttachmentIds.current.has(file.id) ? " · uploaded" : ""}</span></span></span><button type="button" disabled={Boolean(createdIssueId)} onClick={() => { attachmentFiles.current.delete(file.id); setAttachments((current) => current.filter((item) => item.id !== file.id)); }} className="grid size-10 place-items-center rounded-lg text-muted hover:bg-hover hover:text-error focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50" aria-label={`Remove ${file.name}`}><Trash2 size={17} /></button></li>)}</ul>}
         </Card>
 
         <Card className="overflow-hidden"><div className="border-b border-default p-5 sm:p-6"><h2 className="font-semibold text-primary">Routing and SLA preview</h2><p className="mt-1 text-sm text-secondary">Legacy defaults for this frontend demonstration.</p></div>{form.category && selectedPolicy && routingOwner ? <dl className="grid gap-px bg-default sm:grid-cols-3"><Preview term="Accountable owner" value={routingOwner.displayName} detail={`${categoryDefinitions[form.category].assignedTeam} · Tier 1`} /><Preview term="Priority" value={selectedPolicy.priority} detail={form.issueType === "standard" ? "Standard operational tracking" : "Based on selected category"} /><Preview term="Target response SLA" value={formatSlaTarget(selectedPolicy.minutes)} detail="Legacy default, not a resolution SLA" /></dl> : <p className="p-6 text-sm text-muted">Choose a tool or operational area to preview routing and SLA.</p>}</Card>
 
         {errors.submit && <p role="alert" className="rounded-[var(--radius-md)] border border-error-border bg-error-soft p-4 text-sm text-error">{errors.submit}</p>}
-        {success && <p role="status" className="flex items-center gap-2 rounded-[var(--radius-md)] bg-success-soft p-4 text-sm font-semibold text-success"><CheckCircle2 size={18} />{success}</p>}
-        <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end"><Button variant="secondary" onClick={() => navigate("/escalations")}>Cancel</Button><Button type="submit" disabled={!allowed || pending || isListening} icon={pending ? <span className="size-4 animate-spin rounded-full border-2 border-current border-r-transparent motion-reduce:animate-none" /> : <CheckCircle2 size={17} />}>{pending ? "Creating…" : isListening ? "Stop dictation to submit" : `Create ${form.issueType === "standard" ? "Issue" : "Escalation"}`}</Button></div>
+        <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end"><Button variant="secondary" onClick={() => navigate("/escalations")}>Cancel</Button><Button type="submit" disabled={!allowed || pending || isListening} icon={pending ? <span className="size-4 animate-spin rounded-full border-2 border-current border-r-transparent motion-reduce:animate-none" /> : <CheckCircle2 size={17} />}>{pending ? createdIssueId ? "Uploading…" : "Creating…" : isListening ? "Stop dictation to submit" : createdIssueId ? "Retry upload" : `Create ${form.issueType === "standard" ? "Issue" : "Escalation"}`}</Button></div>
       </form>
       <p className="flex items-start gap-2 text-xs text-muted"><Info size={14} className="mt-0.5 shrink-0" />Frontend permissions and routing are demonstration behavior only. A future backend must independently enforce authorization and audit integrity.</p>
     </div>

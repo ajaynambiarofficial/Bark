@@ -8,6 +8,7 @@ import { logger } from "../lib/logger.js";
 
 const MAIL_SCOPE = "https://www.googleapis.com/auth/gmail.send";
 const SHEETS_SCOPE = "https://www.googleapis.com/auth/spreadsheets";
+const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
 const MAILBOX_ID = "shared";
 
 function getOAuthClient() {
@@ -40,7 +41,7 @@ function decrypt(value: string) {
 }
 
 export async function mailboxStatus() {
-  const [mailbox] = await db.select({ connectedEmail: teamEmailMailbox.connectedEmail, encryptedRefreshToken: teamEmailMailbox.encryptedRefreshToken, sheetsEnabled: teamEmailMailbox.sheetsEnabled })
+  const [mailbox] = await db.select({ connectedEmail: teamEmailMailbox.connectedEmail, encryptedRefreshToken: teamEmailMailbox.encryptedRefreshToken, sheetsEnabled: teamEmailMailbox.sheetsEnabled, driveEnabled: teamEmailMailbox.driveEnabled, driveFolderId: teamEmailMailbox.driveFolderId })
     .from(teamEmailMailbox).where(eq(teamEmailMailbox.id, MAILBOX_ID)).limit(1);
   return {
     configured: Boolean(env.googleMailConfigured && mailbox?.encryptedRefreshToken),
@@ -49,6 +50,9 @@ export async function mailboxStatus() {
     sheetsReady: Boolean(env.googleMailConfigured && env.issueTrackerSpreadsheetId && mailbox?.encryptedRefreshToken && mailbox.sheetsEnabled),
     sheetsAuthorized: Boolean(mailbox?.encryptedRefreshToken && mailbox.sheetsEnabled),
     sheetsConfigured: Boolean(env.googleMailConfigured && env.issueTrackerSpreadsheetId),
+    driveConfigured: Boolean(env.googleMailConfigured),
+    driveAuthorized: Boolean(mailbox?.encryptedRefreshToken && mailbox.driveEnabled),
+    driveFolderId: mailbox?.driveFolderId ?? null,
   };
 }
 
@@ -57,7 +61,7 @@ export function createAuthorizationUrl(state: string) {
     access_type: "offline",
     prompt: "consent",
     include_granted_scopes: true,
-    scope: ["openid", "email", MAIL_SCOPE, SHEETS_SCOPE],
+    scope: ["openid", "email", MAIL_SCOPE, SHEETS_SCOPE, DRIVE_SCOPE],
     state,
   });
 }
@@ -72,7 +76,10 @@ export async function completeMailboxAuthorization(code: string, state: string, 
 
   const client = getOAuthClient();
   const { tokens } = await client.getToken(code);
-  if (!tokens.refresh_token) throw new Error("Google did not return a refresh token. Disconnect the existing Bark app authorization in Google Account settings and connect again.");
+  const [existingMailbox] = await db.select({ encryptedRefreshToken: teamEmailMailbox.encryptedRefreshToken })
+    .from(teamEmailMailbox).where(eq(teamEmailMailbox.id, MAILBOX_ID)).limit(1);
+  const refreshToken = tokens.refresh_token ?? (existingMailbox?.encryptedRefreshToken ? decrypt(existingMailbox.encryptedRefreshToken) : null);
+  if (!refreshToken) throw new Error("Google did not return a refresh token. Disconnect the existing Bark app authorization in Google Account settings and connect again.");
   client.setCredentials(tokens);
   const userInfo = await client.request<{ email?: string; verified_email?: boolean }>({ url: "https://www.googleapis.com/oauth2/v2/userinfo" });
   const connectedEmail = userInfo.data.email?.trim().toLowerCase();
@@ -81,8 +88,9 @@ export async function completeMailboxAuthorization(code: string, state: string, 
 
   await db.update(teamEmailMailbox).set({
     connectedEmail,
-    encryptedRefreshToken: encrypt(tokens.refresh_token),
+    encryptedRefreshToken: tokens.refresh_token ? encrypt(tokens.refresh_token) : existingMailbox?.encryptedRefreshToken,
     sheetsEnabled: (tokens.scope ?? "").split(/\s+/).includes(SHEETS_SCOPE),
+    driveEnabled: (tokens.scope ?? "").split(/\s+/).includes(DRIVE_SCOPE),
     oauthStateHash: null,
     oauthStateExpiresAt: null,
     updatedBy: actorId,
@@ -91,7 +99,7 @@ export async function completeMailboxAuthorization(code: string, state: string, 
 }
 
 export async function disconnectMailbox() {
-  await db.update(teamEmailMailbox).set({ connectedEmail: null, encryptedRefreshToken: null, sheetsEnabled: false, oauthStateHash: null, oauthStateExpiresAt: null, updatedAt: new Date() })
+  await db.update(teamEmailMailbox).set({ connectedEmail: null, encryptedRefreshToken: null, sheetsEnabled: false, driveEnabled: false, oauthStateHash: null, oauthStateExpiresAt: null, updatedAt: new Date() })
     .where(eq(teamEmailMailbox.id, MAILBOX_ID));
 }
 
@@ -105,6 +113,19 @@ export async function getGoogleSheetsAccessToken(spreadsheetId = env.issueTracke
   client.setCredentials({ refresh_token: decrypt(mailbox.encryptedRefreshToken) });
   const accessToken = await client.getAccessToken();
   if (!accessToken.token) throw new Error("Google did not provide a Sheets access token.");
+  return accessToken.token;
+}
+
+export async function getGoogleDriveAccessToken() {
+  const [mailbox] = await db.select({ encryptedRefreshToken: teamEmailMailbox.encryptedRefreshToken, driveEnabled: teamEmailMailbox.driveEnabled })
+    .from(teamEmailMailbox).where(eq(teamEmailMailbox.id, MAILBOX_ID)).limit(1);
+  if (!env.googleMailConfigured || !mailbox?.encryptedRefreshToken || !mailbox.driveEnabled) {
+    throw new Error("The shared Google account has not granted Bark access to Drive. An administrator must reconnect it from Team Email.");
+  }
+  const client = getOAuthClient();
+  client.setCredentials({ refresh_token: decrypt(mailbox.encryptedRefreshToken) });
+  const accessToken = await client.getAccessToken();
+  if (!accessToken.token) throw new Error("Google did not provide a Drive access token.");
   return accessToken.token;
 }
 
