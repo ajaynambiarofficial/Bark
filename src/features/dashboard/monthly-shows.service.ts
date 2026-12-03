@@ -70,6 +70,39 @@ function rateAt(row: string[], column: number): string {
   return value.endsWith("%") ? value : `${value}%`;
 }
 
+function normalizeAgentName(value: string | undefined): string {
+  return normalized(value).replace(/\s+/g, " ");
+}
+
+function agentNameMatches(sheetName: string, displayName: string, email: string): boolean {
+  const candidate = normalizeAgentName(sheetName);
+  const names = [normalizeAgentName(displayName), normalizeAgentName(email.split("@")[0]?.replace(/[._-]+/g, " "))].filter(Boolean);
+  return names.some((name) => candidate === name || (name.split(" ")[0] === candidate && candidate.length >= 3));
+}
+
+async function loadMonthlyShowGoal(displayName: string, email: string, signal?: AbortSignal): Promise<number> {
+  const source = dataSources.dashboardSheets.monthlyShowGoals;
+  const response = await fetch(googleSheetQueryCsvUrl(source.spreadsheetId, source.sheetName), {
+    ...(signal ? { signal } : {}),
+    headers: { Accept: "text/csv" },
+  });
+  if (!response.ok) throw new Error("Could not load the monthly show goals sheet.");
+  const rows = parseCsv(await response.text());
+  const headerIndex = rows.findIndex((row) => findColumn(row, "name") >= 0 && findColumn(row, "walkins goal") >= 0);
+  if (headerIndex < 0) throw new Error("The monthly show goals sheet does not contain its expected columns.");
+  const headers = rows[headerIndex]!;
+  const columns = { month: findColumn(headers, "month"), name: findColumn(headers, "name"), target: findColumn(headers, "walkins goal") };
+  const currentMonth = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric" }).format(new Date()).toLocaleLowerCase();
+  const goalRows = rows.slice(headerIndex + 1).filter((candidate) => {
+    const month = normalizeAgentName(candidate[columns.month]);
+    return Boolean(month) && agentNameMatches(candidate[columns.name] ?? "", displayName, email) && numberAt(candidate, columns.target) > 0;
+  });
+  const row = goalRows.find((candidate) => normalizeAgentName(candidate[columns.month]) === currentMonth) ?? goalRows[0];
+  const target = row ? numberAt(row, columns.target) : 0;
+  if (!target) throw new Error("The logged-in agent does not have a walk-in goal for the current month.");
+  return target;
+}
+
 export async function loadMonthlyLeaderboard(signal?: AbortSignal): Promise<MonthlyLeaderboardData> {
   const source = dataSources.dashboardSheets.monthlyShows;
   const response = await fetch(googleSheetQueryCsvUrl(source.spreadsheetId, source.sheetName), {
@@ -131,10 +164,10 @@ export async function loadMonthlyLeaderboard(signal?: AbortSignal): Promise<Mont
   return { period, updatedAt, agents };
 }
 
-export async function loadMonthlyShows(email: string, signal?: AbortSignal): Promise<MonthlyShowsData> {
-  const source = dataSources.dashboardSheets.monthlyShows;
+export async function loadMonthlyShows(email: string, displayName = "", signal?: AbortSignal): Promise<MonthlyShowsData> {
   const leaderboard = await loadMonthlyLeaderboard(signal);
   const agent = leaderboard.agents.find((row) => row.email === email.trim().toLowerCase());
   if (!agent) throw new Error("The logged-in agent was not found in the monthly shows sheet.");
-  return { actual: agent.shows, target: source.target, updatedAt: leaderboard.updatedAt };
+  const target = await loadMonthlyShowGoal(displayName, email, signal);
+  return { actual: agent.shows, target, updatedAt: leaderboard.updatedAt };
 }

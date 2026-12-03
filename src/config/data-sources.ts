@@ -29,7 +29,10 @@ export const dataSources = {
     monthlyShows: {
       spreadsheetId: "1EyTmbBSkZMvL5JolKuo8xxOkguYGUKpTJTzlN68n5hM",
       sheetName: "MTD V2",
-      target: 622,
+    },
+    monthlyShowGoals: {
+      spreadsheetId: "1IEbFIkSBYq4RdcNglcy7AEwv2TywpfE9Zbi3xeu7Nso",
+      sheetName: "Goal | OND",
     },
   },
   diagnostics: {

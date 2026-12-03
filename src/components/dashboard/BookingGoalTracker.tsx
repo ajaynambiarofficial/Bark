@@ -37,7 +37,7 @@ export function BookingGoalTracker() {
     let active = true;
     const controller = new AbortController();
     const refresh = () => {
-      void Promise.all([loadTodaySnapshot(controller.signal), loadMonthlyShows(employee.email, controller.signal), loadAssignedBookingGoals(controller.signal).catch(() => [])]).then(([today, month, goals]) => {
+      void Promise.all([loadTodaySnapshot(controller.signal), loadMonthlyShows(employee.email, employee.displayName, controller.signal), loadAssignedBookingGoals(controller.signal).catch(() => [])]).then(([today, month, goals]) => {
         if (!active) return;
         setTodayActual(today.clinicStaff.find((staff) => staff.email.toLowerCase() === employee.email.toLowerCase())?.count ?? 0);
         setMonthly(month);
@@ -53,7 +53,7 @@ export function BookingGoalTracker() {
   const goals: Goal[] = [
     { period: "Today", actual: todayActual, target: 24, targetLabel: "24", source: "Today Snapshot · live" },
     { period: "This week", actual: null, target: 144, targetLabel: "144", source: "Weekly target" },
-    { period: "This month", actual: monthly?.actual ?? null, target: monthly?.target ?? 622, targetLabel: String(monthly?.target ?? 622), source: monthly ? `MTD V2 · ${monthly.updatedAt}` : "MTD V2 · loading" },
+    { period: "This month", actual: monthly?.actual ?? null, target: monthly?.target ?? null, targetLabel: monthly ? String(monthly.target) : "loading", source: monthly ? `MTD V2 · ${monthly.updatedAt}` : "MTD V2 · loading" },
   ];
   const assignedTarget = (period: BookingPeriod) => {
     const value = assignedGoals.find((goal) => goal.period === period)?.targetValue;
