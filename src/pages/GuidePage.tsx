@@ -1,11 +1,11 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
-import { ArrowUpRight, BadgePercent, BookOpen, Check, Clock3, Mail, Map as MapIcon, MapPin, Package, Phone, Search, Stethoscope, X } from "lucide-react";
+import { ArrowUpRight, BadgePercent, BookOpen, Check, Clock3, Download, Eye, Mail, Map as MapIcon, MapPin, Package, Phone, Search, Stethoscope, X } from "lucide-react";
 import { Card } from "../components/ui/Card";
 import guideData from "../features/guide/guide-data.json";
 
 const ClinicMap = lazy(() => import("../features/guide/ClinicMap").then((module) => ({ default: module.ClinicMap })));
 
-type GuideTab = "packages" | "services" | "contacts" | "locations" | "map" | "discounts";
+type GuideTab = "packages" | "services" | "contacts" | "locations" | "map" | "discounts" | "brochures";
 type PackageCategory = "all" | "wellness" | "grooming";
 type ServiceCategory = "consultation" | "vaccination" | "grooming" | "procedures" | "surgery" | "laboratory";
 
@@ -46,6 +46,13 @@ const mainTabs: { id: GuideTab; label: string; icon: typeof Package }[] = [
   { id: "locations", label: "Clinic Location", icon: MapPin },
   { id: "map", label: "Find a Clinic", icon: MapIcon },
   { id: "discounts", label: "Discounts", icon: BadgePercent },
+  { id: "brochures", label: "Brochure", icon: BookOpen },
+];
+
+const brochures = [
+  { title: "Wellness & Vaccination", description: "Wellness and vaccination information for pet parents.", href: "/brochures/wellness-vaccination.pdf" },
+  { title: "Surgery", description: "Surgical care and procedure information.", href: "/brochures/surgery.pdf" },
+  { title: "Grooming", description: "Grooming packages and service information.", href: "/brochures/grooming.pdf" },
 ];
 
 const serviceTabs: { id: ServiceCategory; label: string }[] = [
@@ -255,6 +262,20 @@ function EmptyState({ title, description }: { title: string; description: string
   return <div className="rounded-[var(--radius-md)] border border-dashed border-default bg-subtle/50 px-6 py-12 text-center"><Search size={24} className="mx-auto text-muted" aria-hidden="true" /><h3 className="mt-3 font-semibold text-primary">{title}</h3><p className="mt-1 text-sm text-muted">{description}</p></div>;
 }
 
+function BrochureSection() {
+  return <div className="space-y-4">
+    <div><h2 className="text-lg font-semibold text-primary">Brochures</h2><p className="mt-1 text-sm text-secondary">Open a brochure to view it in your browser, or download a copy to share.</p></div>
+    <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{brochures.map((brochure) => <Card key={brochure.href} className="flex flex-col p-5">
+      <span className="grid size-10 place-items-center rounded-full bg-brand-soft text-brand-strong"><BookOpen size={18} aria-hidden="true" /></span>
+      <h3 className="mt-4 font-semibold text-primary">{brochure.title}</h3><p className="mt-1 flex-1 text-sm leading-5 text-secondary">{brochure.description}</p>
+      <div className="mt-5 flex flex-wrap gap-2">
+        <a href={brochure.href} target="_blank" rel="noreferrer" aria-label={`View ${brochure.title} brochure`} className="inline-flex min-h-10 items-center gap-2 rounded-[var(--radius-control)] bg-brand px-3.5 text-sm font-semibold text-on-brand hover:bg-brand-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"><Eye size={15} aria-hidden="true" />View</a>
+        <a href={brochure.href} download aria-label={`Download ${brochure.title} brochure`} className="inline-flex min-h-10 items-center gap-2 rounded-[var(--radius-control)] border border-default bg-elevated px-3.5 text-sm font-semibold text-secondary hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"><Download size={15} aria-hidden="true" />Download</a>
+      </div>
+    </Card>)}</div>
+  </div>;
+}
+
 export function GuidePage() {
   const [tab, setTab] = useState<GuideTab>("services");
   return (
@@ -279,6 +300,7 @@ export function GuidePage() {
         {tab === "locations" && <ClinicLocations />}
         {tab === "map" && <Suspense fallback={<Card className="p-8 text-center text-sm text-secondary">Loading the clinic map…</Card>}><ClinicMap /></Suspense>}
         {tab === "discounts" && <div aria-label="Discounts content" />}
+        {tab === "brochures" && <BrochureSection />}
       </section>
     </div>
   );

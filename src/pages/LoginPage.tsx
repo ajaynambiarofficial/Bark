@@ -131,7 +131,6 @@ export function LoginPage() {
         <p className="absolute bottom-10 left-10 z-10 text-xs text-white/40 xl:left-16">Built for the people who keep every tail moving.</p>
       </section>
       <section className="relative isolate flex min-h-dvh items-center justify-center px-4 py-8 sm:px-8 lg:px-12">
-        {snowEnabled && <ChristmasSnow />}
         <div className="relative z-10 w-full max-w-[460px]">
           <div className="mb-8 lg:hidden"><BarkLogo /><p className="mt-2 text-sm font-semibold tracking-tight text-primary">The Supertails SuperTool</p></div>
           <div className="mb-7"><p className="text-xs font-semibold tracking-[0.08em] text-brand uppercase">Welcome back</p><h1 className="mt-2 text-[clamp(1.9rem,5vw,2.35rem)] font-semibold tracking-[-0.045em] text-primary">Sign in to Bark</h1><p className="mt-3 text-[15px] leading-6 text-secondary">Your workspace for seamless clinic operations.</p></div>
