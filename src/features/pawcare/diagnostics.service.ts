@@ -1,4 +1,4 @@
-export type DiagnosticCategory = "Laboratory" | "Diagnostic Imaging" | "Procedures" | "Vaccination";
+export type DiagnosticCategory = "Laboratory" | "Procedures" | "Vaccination";
 
 export interface DiagnosticServiceItem {
   id: string;
@@ -22,8 +22,8 @@ import { dataSources, googleSheetCsvUrl } from "../../config/data-sources";
 const { spreadsheetId, sheets } = dataSources.diagnostics;
 const sources: { category: DiagnosticCategory; gid: string }[] = [
   { category: "Laboratory", gid: sheets.laboratory },
-  { category: "Diagnostic Imaging", gid: sheets.diagnosticImaging },
   { category: "Procedures", gid: sheets.procedures },
+  { category: "Procedures", gid: sheets.consultation },
   { category: "Vaccination", gid: sheets.vaccination },
 ];
 
@@ -67,7 +67,7 @@ function parseCsv(csv: string): string[][] {
 
 function price(value: string | undefined): number | null {
   if (!value?.trim()) return null;
-  const parsed = Number(value.replace(/[₹,\s]/g, ""));
+  const parsed = Number(value.replace(/[^\d.-]/g, ""));
   return Number.isFinite(parsed) ? parsed : null;
 }
 
@@ -77,63 +77,49 @@ function details(...values: [string, string | undefined][]) {
 
 function toItem(category: DiagnosticCategory, row: string[], rowIndex: number): DiagnosticServiceItem | null {
   if (category === "Laboratory") {
-    const name = row[1]?.trim();
+    const name = row[2]?.trim();
     if (!name || name.toLowerCase() === "test name") return null;
     return {
-      id: `lab-${row[2]?.trim() || rowIndex}`,
-      category,
-      name,
-      sku: row[2]?.trim() ?? "",
-      price: price(row[9]) ?? price(row[6]),
-      description: "",
-      details: details(["Processing", row[3]], ["Sample", row[4]], ["Volume", row[5]], ["VAT", row[7]]),
-      vendor: row[10]?.trim() ?? "",
-      productUrl: row[14]?.trim() ?? "",
-    };
-  }
-  if (category === "Diagnostic Imaging") {
-    const name = row[2]?.trim();
-    if (!name || name.toLowerCase() === "service") return null;
-    return {
-      id: `imaging-${row[1]?.trim() || rowIndex}`,
+      id: `lab-${row[1]?.trim() || rowIndex}`,
       category,
       name,
       sku: row[1]?.trim() ?? "",
-      price: price(row[6]),
-      description: row[10]?.trim() ?? "",
-      details: details(["Device", row[5]], ["Tax", row[7]]),
-      vendor: row[3]?.trim() ?? "",
-      productUrl: row[13]?.trim() ?? "",
+      price: price(row[7]),
+      description: "",
+      details: details(["Processing", row[13]], ["Sample", row[14]], ["Volume", row[15]], ["Effective date", row[10]]),
+      vendor: "",
+      productUrl: row[16]?.trim() ?? "",
     };
   }
   if (category === "Procedures") {
-    const name = row[2]?.trim();
-    if (!name || name.toLowerCase() === "service") return null;
+    const surgery = row[4]?.trim().startsWith("BARK-SURGERIES-") ?? false;
+    const name = row[1]?.trim();
+    if (!name || name.toLowerCase() === "bark service name" || (!surgery && row[0]?.trim().toLowerCase() !== "procedures")) return null;
     return {
-      id: `procedure-${row[1]?.trim() || rowIndex}`,
+      id: `procedure-${(surgery ? row[4] : row[2])?.trim() || rowIndex}`,
       category,
       name,
-      sku: row[1]?.trim() ?? "",
-      price: price(row[5]) ?? price(row[7]),
-      description: row[9]?.trim() ?? "",
-      details: details(["Type", row[4]], ["Tax", row[6]]),
-      vendor: row[3]?.trim() ?? "",
-      productUrl: row[12]?.trim() ?? "",
+      sku: (row[4]?.trim() ? row[4] : row[2])?.trim() ?? "",
+      price: surgery ? price(row[5]) : price(row[9]),
+      description: surgery ? row[6]?.trim() ?? "" : "",
+      details: details(["Pet / size", row[3]], ["Effective date", row[7]]),
+      vendor: "",
+      productUrl: surgery ? "" : row[16]?.trim() ?? "",
     };
   }
 
-  const name = row[2]?.trim();
-  if (!name || name.toLowerCase() === "service") return null;
+  const name = row[1]?.trim();
+  if (!name || name.toLowerCase() === "service name") return null;
   return {
-    id: `vaccine-${row[1]?.trim() || rowIndex}`,
+    id: `vaccine-${row[2]?.trim() || rowIndex}`,
     category,
     name,
-    sku: row[1]?.trim() ?? "",
+    sku: row[2]?.trim() ?? "",
     price: price(row[9]),
-    description: row[13]?.trim() ?? "",
-    details: details(["Route", row[5]], ["Dose", row[6]], ["Presentation", row[7]], ["Validity", row[8]], ["Tax", row[10]]),
-    vendor: row[3]?.trim() ?? "",
-    productUrl: row[16]?.trim() ?? "",
+    description: row[16]?.trim() ?? "",
+    details: details(["Category", row[0]], ["Pet / size", row[4]], ["Effective date", row[3]], ["Duration", row[15]]),
+    vendor: "",
+    productUrl: "",
   };
 }
 

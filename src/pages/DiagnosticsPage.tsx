@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ExternalLink, FlaskConical, Microscope, RefreshCw, ScanLine, Search, Stethoscope, Syringe, X } from "lucide-react";
+import { ExternalLink, FlaskConical, Microscope, RefreshCw, Search, Stethoscope, Syringe, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
@@ -8,10 +8,9 @@ import { loadDiagnosticServices } from "../features/pawcare/diagnostics.service"
 import type { DiagnosticCategory, DiagnosticServiceItem } from "../features/pawcare/diagnostics.service";
 
 type CategoryFilter = "All services" | DiagnosticCategory;
-const categories: DiagnosticCategory[] = ["Laboratory", "Diagnostic Imaging", "Procedures", "Vaccination"];
+const categories: DiagnosticCategory[] = ["Laboratory", "Procedures", "Vaccination"];
 const categoryIcons: Record<DiagnosticCategory, LucideIcon> = {
   Laboratory: FlaskConical,
-  "Diagnostic Imaging": ScanLine,
   Procedures: Stethoscope,
   Vaccination: Syringe,
 };
@@ -108,7 +107,7 @@ export function DiagnosticsPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader eyebrow="Pawcare" title="Diagnostics" description="Search lab tests, diagnostic imaging, procedures, and vaccination pricing from the Clinic Pricing workbook." action={<Button variant="secondary" icon={<RefreshCw size={15} className={loading ? "animate-spin" : ""} />} onClick={() => setRefreshKey((key) => key + 1)} disabled={loading}>Refresh data</Button>} />
+      <PageHeader eyebrow="Pawcare" title="Diagnostics" description="Search laboratory, procedure, and vaccination pricing from the Clinic Pricing workbook." action={<Button variant="secondary" icon={<RefreshCw size={15} className={loading ? "animate-spin" : ""} />} onClick={() => setRefreshKey((key) => key + 1)} disabled={loading}>Refresh data</Button>} />
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {[{ label: "All services", count: items.length, icon: Microscope }, ...categories.map((itemCategory) => ({ label: itemCategory, count: counts[itemCategory], icon: categoryIcons[itemCategory] }))].map(({ label, count, icon: Icon }) => <Card key={label} className="flex items-center gap-3 px-4 py-3"><span className="grid size-9 place-items-center rounded-full bg-brand-soft text-brand-strong"><Icon size={17} aria-hidden="true" /></span><div><p className="text-xs text-muted">{label}</p><p className="mt-0.5 text-lg font-semibold tabular-nums text-primary">{loading ? "—" : count}</p></div></Card>)}

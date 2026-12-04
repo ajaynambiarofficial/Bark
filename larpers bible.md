@@ -58,7 +58,7 @@ Bark supports internal coordination across sales teams and clinics. It is not a 
 - **Booking and Appointments:** support clinic-facing customer and appointment work, including customer/package context where available.
 - **Quote generator:** create estimates from Bark’s service catalog and clinic pricing.
 - **Clinic Chat:** coordinate clinic conversations.
-- **Diagnostics:** search laboratory, diagnostic imaging, procedures, and vaccination reference data from the pricing workbook.
+- **Diagnostics:** search laboratory, procedure, surgery, and vaccination reference data from the pricing workbook.
 - **Pharmacy:** currently a placeholder; do not describe it as a complete pharmacy workflow.
 
 ### Administration
@@ -71,7 +71,7 @@ The Admin Control Center includes user management, roles and access, agent goals
 | --- | --- | --- |
 | Accounts, roles, access, sessions | PostgreSQL | The API checks access on protected requests. |
 | Bookings, calendar events, escalations, comments, notices, email drafts, goals | PostgreSQL | These are Bark records, subject to each workflow’s permissions. |
-| Service catalog and prices | PostgreSQL plus the pricing workbook | Supported catalog data syncs between the two. If both sides changed since the prior sync, the workbook value is applied. |
+| Service catalog and prices | PostgreSQL plus the pricing workbook | Supported workbook fields import into PostgreSQL; MRP is the base price and customer segment prices are retained in metadata. |
 | Issue history and reporting | PostgreSQL plus the issue workbook | Bark queues issue updates and retries failed Sheets writes. The workbook supports reporting; it is not the session or booking database. |
 | Daily productivity, monthly show results | CX Clinic Dashboard workbook | These dashboard views reflect external source data and may lag or be unavailable. |
 | Diagnostics catalogue | Clinic pricing workbook | This is a reference feed, separate from appointment or medical-record storage. |
@@ -81,7 +81,7 @@ Some pages may display a clear unavailable or stale state when a Google connecti
 
 ## Pricing sync: how to describe it
 
-The API checks the configured pricing workbook approximately once per minute when Google OAuth and spreadsheet access are configured. Supported tabs include Grooming, Consultation, Vaccinations, Surgeries, Laboratory, Diagnostics, and Packages. Sheet edits can update Bark’s catalog, and catalog edits in Bark can update the matching workbook row. If a workbook row and its Bark record both changed since the last sync snapshot, the workbook wins for that pass. Package rows are not made bookable just because they are synchronized.
+The API checks the configured pricing workbook approximately once per minute when Google OAuth and spreadsheet access are configured. The current tabs are Grooming, Consultation, Vaccinations, Surgeries, and Diagnostics (Lab). Workbook edits update Bark’s service catalog. The catalog base price uses MRP; customer segment prices remain available in service metadata. Diagnostic reference screens read laboratory, procedure, surgery, and vaccination rows directly. The current workbook has no separate diagnostic imaging or packages tab.
 
 Use the quote generator as a pricing workflow, and use the Guide as a staff-facing reference. If a displayed rate looks wrong, compare the clinic/service row, its source workbook row, the current sync state, and any clinic-specific price override before quoting. Never assume two screens are in sync without checking their current source and timestamp.
 
@@ -164,7 +164,7 @@ They reflect the connected workbook and its refresh cadence. The app can refresh
 
 ### “Can we change pricing from either place?”
 
-Supported catalog fields synchronize between Bark’s admin catalog and the pricing workbook. If both sides changed since the previous sync, the sheet’s version is applied. Check the source row and sync logs when investigating a mismatch.
+Pricing workbook fields import into Bark’s service catalog. Check the source row and sync logs when investigating a mismatch.
 
 ### “Is the entire product finished?”
 

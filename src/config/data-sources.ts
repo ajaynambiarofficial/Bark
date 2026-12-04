@@ -36,12 +36,12 @@ export const dataSources = {
     },
   },
   diagnostics: {
-    spreadsheetId: "1F4PlmLixVC0hUf7eNbG1A-j99t7drl5xWG1EHyXp8pg",
+    spreadsheetId: "1rf9G4Nx74hJrKLmpI-SiYE8juJAeULZ1BM2wfaJJKA0",
     sheets: {
-      laboratory: "310814413",
-      diagnosticImaging: "530943433",
-      procedures: "278116135",
-      vaccination: "1932377939",
+      laboratory: "1836417393",
+      procedures: "1232899285",
+      vaccination: "88598449",
+      consultation: "18017299",
     },
   },
 } as const;

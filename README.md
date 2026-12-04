@@ -25,7 +25,7 @@ The app is a TypeScript monorepo: a React single-page application, an Express RE
 - **Booking and Appointments:** customer and pet context, package visibility, booking, and appointment operations.
 - **Quote generator:** create clinic service estimates using the synchronized service catalog and clinic pricing.
 - **Clinic Chat:** clinic team conversations.
-- **Diagnostics:** searchable laboratory, diagnostic imaging, procedure, and vaccination data from the clinic pricing workbook.
+- **Diagnostics:** searchable laboratory, procedure, and vaccination data from the clinic pricing workbook.
 - **Pharmacy:** currently a placeholder module.
 
 ### Admin Control Center
@@ -143,7 +143,7 @@ PostgreSQL stores Bark’s operational records: users and roles, permissions and
 
 ### Pricing workbook
 
-The pricing workbook contains Grooming, Consultation, Vaccinations, Surgeries, Laboratory, Diagnostics, and Packages tabs. The API synchronizes supported catalog fields between that workbook and the PostgreSQL service catalog approximately once per minute when Google OAuth and Sheets access are configured. Changes in the sheet update Bark; admin catalog changes in Bark are written back to the workbook. If the same service changed in both places since the last successful sync, the workbook value wins. Subscription packages remain excluded from booking availability.
+The pricing workbook contains Grooming, Consultation, Vaccinations, Surgeries, and Diagnostics (Lab) tabs. The API imports supported catalog fields into the PostgreSQL service catalog approximately once per minute when Google OAuth and Sheets access are configured. It stores the workbook MRP as the catalog base price and keeps New to Platform, New to Business, and Clinical Repeat prices in service metadata. Diagnostic reference pages read the workbook's laboratory, procedure, surgery, and vaccination rows directly. Diagnostic imaging and package tabs are not present in the current workbook.
 
 ### Escalation and issue workbook
 
@@ -151,7 +151,7 @@ The issue tracker workbook records escalations, feature requests, bug reports, a
 
 ### CX and diagnostics workbooks
 
-Home productivity, monthly leaderboard, and daily booking snapshot read selected tabs in the CX Clinic Dashboard workbook. Diagnostics reads the laboratory, imaging, procedures, and vaccination tabs in the clinic pricing workbook. These are external data feeds; they are not the same as Bark’s PostgreSQL records.
+Home productivity, monthly leaderboard, and daily booking snapshot read selected tabs in the CX Clinic Dashboard workbook. Diagnostics reads laboratory, procedure, surgery, and vaccination data from the clinic pricing workbook. These are external data feeds; they are not the same as Bark’s PostgreSQL records.
 
 Workbook integrations require the running app’s Google configuration and an authorized account with access to the target spreadsheets. If a workbook is not connected, related screens may show an unavailable state or incomplete data rather than fabricated live values.
 

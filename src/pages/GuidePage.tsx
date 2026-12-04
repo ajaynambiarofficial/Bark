@@ -65,6 +65,20 @@ const serviceTabs: { id: ServiceCategory; label: string }[] = [
 ];
 
 const rupees = (amount: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(amount);
+function PriceBreakdown({ metadata }: { metadata: Record<string, unknown> }) {
+  const prices = [
+    ["New to Platform", metadata.priceNewToPlatform],
+    ["New to Business", metadata.priceNewToBusiness],
+    ["Clinical Repeat", metadata.priceClinicalRepeat],
+  ].flatMap(([label, raw]) => {
+    if (raw === null || raw === undefined || raw === "") return [];
+    const value = typeof raw === "number" ? raw : Number(raw);
+    return Number.isFinite(value) ? [{ label: String(label), value }] : [];
+  });
+  if (!prices.length) return null;
+  return <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-default pt-3 sm:grid-cols-3">{prices.map(({ label, value }) => <div key={label}><dt className="text-[10px] leading-4 text-muted">{label}</dt><dd className="text-xs font-semibold text-primary">{rupees(value)}</dd></div>)}</dl>;
+}
+const serviceDisplayName = (service: CatalogService) => service.name.trim() === service.sku ? String(service.metadata.sourceService ?? "").trim() || service.name : service.name;
 const matches = (query: string, ...values: (string | number | undefined)[]) => {
   const normalized = query.trim().toLowerCase();
   return !normalized || values.some((value) => String(value ?? "").toLowerCase().includes(normalized));
@@ -140,7 +154,7 @@ function GroomingPackages({ query }: { query: string }) {
   const regularServices = groomingServices.filter((service) => !packageServices.includes(service));
   const bestSellers = regularServices
     .filter((service) => /\bbest\s*selling\b/i.test(String(service.metadata.notes ?? "")))
-    .filter((service) => matches(query, service.name, service.sku, service.category, String(service.metadata.notes ?? "")))
+    .filter((service) => matches(query, serviceDisplayName(service), service.sku, service.category, String(service.metadata.notes ?? "")))
     .sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name));
   const otherServices = regularServices.filter((service) => !/\bbest\s*selling\b/i.test(String(service.metadata.notes ?? "")));
   const groups = [...new Set(otherServices.map((service) => service.category))].sort((a, b) => a.localeCompare(b)).map((group) => ({ group, items: otherServices.filter((service) => service.category === group && matches(query, service.name, service.sku, service.category)) })).filter((group) => group.items.length);
@@ -150,7 +164,7 @@ function GroomingPackages({ query }: { query: string }) {
   if (!bestSellers.length && !groups.length && !subscriptions.length) return <EmptyState title="No packages match" description="Try another search term or clear the search." />;
   return (
     <div className="space-y-5">
-      {!!bestSellers.length && <section className="space-y-3"><div><h3 className="text-base font-semibold text-primary">Best selling grooming services</h3><p className="mt-1 text-sm text-secondary">Highlighted from the Grooming pricing sheet.</p></div><div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{bestSellers.map((item) => <div key={item.id} className="flex min-h-20 items-center justify-between gap-3 rounded-[var(--radius-md)] border border-brand bg-elevated p-4"><div className="min-w-0"><span className="inline-flex rounded-full bg-brand-soft px-2 py-0.5 text-[10px] font-semibold text-brand-strong">Best selling · {item.category}</span><p className="mt-2 text-sm font-semibold text-primary">{item.name}</p></div><span className="shrink-0 text-sm font-bold text-primary">{rupees(item.price)}</span></div>)}</div></section>}
+      {!!bestSellers.length && <section className="space-y-3"><div><h3 className="text-base font-semibold text-primary">Best selling grooming services</h3><p className="mt-1 text-sm text-secondary">Highlighted from the Grooming pricing sheet.</p></div><div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{bestSellers.map((item) => { const displayName = serviceDisplayName(item); return <article key={item.id} className="rounded-[var(--radius-md)] border border-brand bg-elevated p-4"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><span className="inline-flex rounded-full bg-brand-soft px-2 py-0.5 text-[10px] font-semibold text-brand-strong">Best selling · {item.category}</span><p className="mt-2 text-sm font-semibold text-primary">{displayName}</p></div><div className="shrink-0 text-right"><span className="block text-[10px] text-muted">MRP</span><span className="text-sm font-bold text-primary">{rupees(item.price)}</span></div></div>{displayName !== item.name && <p className="mt-1 text-[10px] text-muted">SKU {item.sku}</p>}<PriceBreakdown metadata={item.metadata} /></article>; })}</div></section>}
       {groups.map((group) => <section key={group.group} className="space-y-3"><h3 className="text-base font-semibold text-primary">{group.group}</h3><div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{group.items.map((item) => <div key={item.id} className="flex min-h-20 items-center justify-between gap-3 rounded-[var(--radius-md)] border border-default bg-elevated p-4"><div className="min-w-0"><p className="text-sm font-semibold text-primary">{item.name}</p><p className="mt-1 text-xs text-muted">{item.sku}</p></div><span className="shrink-0 text-sm font-bold text-primary">{rupees(item.price)}</span></div>)}</div></section>)}
       {!!subscriptions.length && <section className="space-y-3"><div><h3 className="text-base font-semibold text-primary">Grooming subscriptions</h3><p className="mt-1 text-sm text-secondary">Current bundle prices from Bark’s shared catalog.</p></div><div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">{subscriptions.map((item) => <Card key={item.id} className="p-4"><div className="flex items-start justify-between gap-3"><div><h4 className="font-semibold text-primary">{String(item.metadata.packageService ?? item.name)}</h4><p className="mt-1 text-xs text-secondary">{String(item.metadata.availability ?? "Any day")} · {String(item.metadata.sessions ?? "")} sessions · {String(item.metadata.petType ?? "All pets")}</p></div><span className="shrink-0 rounded-full bg-success-soft px-2 py-1 text-[10px] font-semibold text-success">{String(item.metadata.savingsPercent ?? 0)}% off</span></div><div className="mt-3 flex items-baseline gap-2"><strong className="text-lg text-primary">{rupees(item.price)}</strong>{Number(item.metadata.originalPrice) > item.price && <span className="text-xs text-muted line-through">{rupees(Number(item.metadata.originalPrice))}</span>}</div><p className="mt-1 text-xs text-muted">{rupees(Number(item.metadata.pricePerVisit) || item.price / (Number(item.metadata.sessions) || 1))} per visit · SKU {item.sku}</p></Card>)}</div></section>}
     </div>
@@ -199,14 +213,14 @@ function ServiceSection() {
           : category === "procedures" ? serviceCategory === "procedures"
             : category === "surgery" ? serviceCategory.startsWith("surgery")
               : serviceCategory.startsWith("laboratory");
-    return !isSubscriptionPackage && categoryMatch && matches(query, service.name, service.sku, service.category, service.description, String(service.metadata.notes ?? ""));
+    return !isSubscriptionPackage && categoryMatch && matches(query, serviceDisplayName(service), service.sku, service.category, service.description, String(service.metadata.notes ?? ""));
   }).sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name)), [category, query, services]);
   const bestSellingServices = category === "grooming" ? selectedServices.filter((service) => /\bbest\s*selling\b/i.test(String(service.metadata.notes ?? ""))) : [];
   const regularServices = category === "grooming" ? selectedServices.filter((service) => !/\bbest\s*selling\b/i.test(String(service.metadata.notes ?? ""))) : selectedServices;
   const renderServiceCard = (service: CatalogService) => {
     const reference = category === "consultation" ? consultationReferences.find((item) => item.name.toLowerCase().includes("follow") === service.name.toLowerCase().includes("follow")) : undefined;
     const description = service.description || reference?.desc;
-    return <Card key={service.id} className="flex h-full flex-col p-4"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><span className="inline-flex rounded-full bg-info-soft px-2 py-1 text-[10px] font-semibold text-info">{service.category}</span><h3 className="mt-2 font-semibold text-primary">{service.name}</h3></div><span className="shrink-0 text-base font-bold text-primary">{rupees(service.price)}</span></div><p className="mt-1 text-[11px] text-muted">SKU {service.sku}</p>{description && <p className="mt-3 text-sm leading-5 text-secondary">{description}</p>}</Card>;
+    return <Card key={service.id} className="flex h-full flex-col p-4"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><span className="inline-flex rounded-full bg-info-soft px-2 py-1 text-[10px] font-semibold text-info">{service.category}</span><h3 className="mt-2 font-semibold text-primary">{serviceDisplayName(service)}</h3></div><div className="shrink-0 text-right"><span className="block text-[10px] text-muted">MRP</span><span className="text-base font-bold text-primary">{rupees(service.price)}</span></div></div><p className="mt-1 text-[11px] text-muted">SKU {service.sku}</p><PriceBreakdown metadata={service.metadata} />{description && <p className="mt-3 text-sm leading-5 text-secondary">{description}</p>}</Card>;
   };
 
   return (
