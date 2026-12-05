@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { FileText, MessageCircle, Minus, Plus, Printer, Search, Trash2 } from "lucide-react";
+import { Check, FileText, MessageCircle, Minus, Plus, Printer, Search, Trash2 } from "lucide-react";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { PageHeader } from "../components/ui/PageHeader";
@@ -92,13 +92,25 @@ export function QuoteGeneratorPage() {
     const term = query.trim().toLowerCase();
     return services.filter((service) => !term || [service.name, service.category, service.sku].some((value) => value.toLowerCase().includes(term)));
   }, [query, services]);
-  const addService = (service: Service) => {
+  const adjustServiceQuantity = (service: Service, delta: number) => {
     setLines((current) => {
       const existing = current.find((line) => line.id === service.id);
+      const quantity = Math.min(99, Math.max(0, (existing?.quantity ?? 0) + delta));
+      if (quantity === 0) return current.filter((line) => line.id !== service.id);
       return existing
-        ? current.map((line) => line.id === service.id ? { ...line, quantity: Math.min(99, line.quantity + 1) } : line)
-        : [...current, { ...service, quantity: 1, unitPrice: service.price > 0 ? service.price : 0 }];
+        ? current.map((line) => line.id === service.id ? { ...line, quantity } : line)
+        : [...current, { ...service, quantity, unitPrice: service.price > 0 ? service.price : 0 }];
     });
+    setQuote(null);
+  };
+
+  const setServiceIncluded = (service: Service, included: boolean) => {
+    setLines((current) => {
+      const existing = current.find((line) => line.id === service.id);
+      if (!included) return current.filter((line) => line.id !== service.id);
+      return existing ? current : [...current, { ...service, quantity: 1, unitPrice: service.price > 0 ? service.price : 0 }];
+    });
+    setQuote(null);
   };
 
   const updateLine = (id: string, changes: Partial<Pick<QuoteLine, "quantity" | "unitPrice">>) => {
@@ -146,7 +158,7 @@ export function QuoteGeneratorPage() {
         <Card className="p-5">
           <div><h2 className="text-base font-semibold text-primary">Add clinic services</h2><p className="mt-1 text-sm text-secondary">Search the services offered at the selected clinic.</p></div>
           <label className="relative mt-4 block"><span className="sr-only">Search clinic services</span><Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" /><input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search service name or code" className={`${inputClass} pl-10`} /></label>
-          {loading ? <p className="py-8 text-center text-sm text-muted">Loading clinic services…</p> : filteredServices.length ? <div className="mt-3 max-h-[430px] divide-y divide-default overflow-y-auto">{filteredServices.map((service) => <div key={service.id} className="flex items-center justify-between gap-3 py-3"><div className="min-w-0"><p className="truncate text-sm font-semibold text-primary">{service.name}</p><p className="mt-1 text-xs text-muted">{service.category} · {service.sku}{service.durationMinutes ? ` · ${service.durationMinutes} min` : ""}</p></div><div className="flex shrink-0 items-center gap-3"><span className="text-sm font-semibold tabular-nums text-primary">{service.price > 0 ? currency(service.price) : "Set price"}</span><Button type="button" variant="secondary" className="size-9 min-h-9 px-0" aria-label={`Add ${service.name}`} onClick={() => addService(service)}><Plus size={16} /></Button></div></div>)}</div> : <p className="py-8 text-center text-sm text-muted">No matching services at this clinic.</p>}
+          {loading ? <p className="py-8 text-center text-sm text-muted">Loading clinic services…</p> : filteredServices.length ? <div className="mt-3 max-h-[430px] divide-y divide-default overflow-y-auto">{filteredServices.map((service) => { const line = lines.find((item) => item.id === service.id); const quantity = line?.quantity ?? 0; return <div key={service.id} className="flex items-center justify-between gap-3 py-3"><div className="min-w-0"><p className="truncate text-sm font-semibold text-primary">{service.name}</p><p className="mt-1 text-xs text-muted">{service.category} · {service.sku}{service.durationMinutes ? ` · ${service.durationMinutes} min` : ""}</p></div><div className="flex shrink-0 items-center gap-2"><div role="group" aria-label={`Quantity for ${service.name}`} className="inline-flex h-8 items-center rounded-lg border border-input bg-input"><button type="button" onClick={() => adjustServiceQuantity(service, -1)} disabled={quantity === 0} className="grid size-8 place-items-center rounded-l-lg text-secondary hover:bg-hover disabled:cursor-not-allowed disabled:opacity-40" aria-label={`Decrease quantity of ${service.name}`}><Minus size={14} /></button><span className="min-w-6 text-center text-xs font-semibold tabular-nums text-primary">{quantity}</span><button type="button" onClick={() => adjustServiceQuantity(service, 1)} disabled={quantity >= 99} className="grid size-8 place-items-center rounded-r-lg text-secondary hover:bg-hover disabled:cursor-not-allowed disabled:opacity-40" aria-label={`Increase quantity of ${service.name}`}><Plus size={14} /></button></div><span className="min-w-[5.25rem] text-right text-sm font-semibold tabular-nums text-primary">{service.price > 0 ? currency(service.price) : "Set price"}</span><button type="button" role="checkbox" aria-checked={Boolean(line)} aria-label={`${line ? "Remove" : "Add"} ${service.name} ${line ? "from" : "to"} quote`} onClick={() => setServiceIncluded(service, !line)} className={`grid size-8 shrink-0 place-items-center rounded-md border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${line ? "border-brand bg-brand text-on-brand" : "border-input bg-input text-transparent hover:border-brand"}`}><Check size={15} strokeWidth={3} aria-hidden="true" /></button></div></div>; })}</div> : <p className="py-8 text-center text-sm text-muted">No matching services at this clinic.</p>}
           <p className="mt-3 rounded-lg bg-info-soft p-3 text-xs leading-5 text-info">Some clinic service prices are not configured yet. Enter the approved rate in the quote before generating it.</p>
         </Card>
       </div>
