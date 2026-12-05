@@ -23,6 +23,7 @@ import { clinicMapRouter } from "./routes/clinic-map.routes.js";
 import { publicRouter } from "./routes/public.routes.js";
 import { escalationReportsRouter } from "./routes/escalation-reports.routes.js";
 import { searchRouter } from "./routes/search.routes.js";
+import { pool } from "./db/client.js";
 import { resolve } from "node:path";
 
 export function createApp() {
@@ -66,7 +67,15 @@ export function createApp() {
   app.use(cookieParser());
   app.use(enforceTrustedOrigin);
 
-  app.get("/api/health", (_request, response) => response.json({ status: "ok", version: process.env.npm_package_version ?? "0.1.0" }));
+  app.get("/api/health", async (_request, response) => {
+    const version = process.env.npm_package_version ?? "0.1.0";
+    try {
+      await pool.query("SELECT 1");
+      response.json({ status: "ok", version });
+    } catch {
+      response.status(503).json({ status: "unavailable", version });
+    }
+  });
   app.use("/api/auth", authRouter);
   app.use("/api/public", publicRouter);
   app.use("/api", requireAuth);

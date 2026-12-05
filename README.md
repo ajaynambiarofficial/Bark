@@ -112,7 +112,7 @@ npm run dev
 
 Open <http://localhost:5173>. The API runs on <http://127.0.0.1:3000>; Vite proxies `/api` requests to it. Sign in with the `GOD_EMAIL` and `GOD_PASSWORD` values configured before running the seed command. No default production login is provided.
 
-`VITE_USE_MOCK_AUTH=true` explicitly opts into the legacy fixture-only demo authentication adapter. Leave it unset for the API-backed login flow. Google sign-in requires a configured Google web client ID and valid OAuth setup; it is not required for the local email/password flow.
+`VITE_USE_MOCK_AUTH=true` explicitly opts into the legacy fixture-only demo authentication adapter. Leave it unset for the API-backed login flow. Google sign-in requires a configured Google web client ID and valid OAuth setup. An administrator must provision each user in Admin Control before Google or password sign-in; unknown Google accounts are not enrolled automatically. Google sign-in is not required for the local email/password flow.
 
 ## Environment configuration
 

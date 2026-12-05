@@ -106,37 +106,9 @@ router.post("/google", async (request, response) => {
     throw new ApiError(401, "GOOGLE_EMAIL_UNVERIFIED", "Use a Google account with a verified email address.");
   }
 
-  let [record] = await db.select({ id: users.id, accountStatus: users.accountStatus, lockedUntil: users.lockedUntil })
+  const [record] = await db.select({ id: users.id, accountStatus: users.accountStatus, lockedUntil: users.lockedUntil })
     .from(users).where(eq(sql`lower(${users.email})`, email)).limit(1);
-
-  if (!record) {
-    const [agentRole] = await db.select({ id: roles.id }).from(roles)
-      .where(and(eq(roles.key, "sales-agent"), eq(roles.active, true))).limit(1);
-    if (!agentRole) throw new ApiError(503, "DEFAULT_ROLE_UNAVAILABLE", "New accounts cannot be created right now. Please contact an administrator.");
-    const displayName = payload.name?.trim().slice(0, 160) || email.split("@")[0]!.slice(0, 160);
-    const passwordHash = await hashPassword(randomBytes(48).toString("base64url"));
-    try {
-      const [created] = await db.insert(users).values({
-        employeeCode: `GOOGLE-${randomBytes(12).toString("hex")}`,
-        email,
-        displayName,
-        passwordHash,
-        roleId: agentRole.id,
-        department: "Unassigned",
-        assignment: "Google sign-in",
-        clearanceLevel: 10,
-      }).returning({ id: users.id, accountStatus: users.accountStatus, lockedUntil: users.lockedUntil });
-      record = created;
-    } catch (error) {
-      // A concurrent first sign-in can win the unique email index. Re-read that account.
-      const [existing] = await db.select({ id: users.id, accountStatus: users.accountStatus, lockedUntil: users.lockedUntil })
-        .from(users).where(eq(sql`lower(${users.email})`, email)).limit(1);
-      if (!existing) throw error;
-      record = existing;
-    }
-  }
-
-  if (!record) throw new ApiError(500, "GOOGLE_ACCOUNT_CREATE_FAILED", "The account could not be created.");
+  if (!record) throw new ApiError(403, "ACCOUNT_UNAVAILABLE", "This Google account is not provisioned. Contact an administrator for access.");
   const [accountRole] = await db.select({ active: roles.active }).from(users).innerJoin(roles, eq(users.roleId, roles.id)).where(eq(users.id, record.id)).limit(1);
   if (!accountRole?.active) throw new ApiError(403, "ACCOUNT_UNAVAILABLE", "This account is unavailable. Contact an administrator for access.");
   const active = record.accountStatus === "active" && (!record.lockedUntil || record.lockedUntil <= new Date());
