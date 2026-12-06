@@ -6,6 +6,16 @@ import { requirePermission } from "../middleware/auth.js";
 import { z } from "zod";
 
 const router = Router();
+function offerServiceScope(offer: { name: string; code?: string; sku?: string; description: string }) {
+  const text = `${offer.name} ${offer.code ?? offer.sku ?? ""} ${offer.description}`.toLowerCase();
+  if (/groom|bath.?dry|nail.?clip|trim/i.test(text)) return "grooming";
+  if (/vaccin|immuni[sz]/i.test(text)) return "vaccination";
+  if (/surger|neuter|spay/i.test(text)) return "surgery";
+  if (/laborator|diagnostic|blood test|test panel/i.test(text)) return "laboratory";
+  if (/procedure/i.test(text)) return "procedures";
+  if (/consult|health.?check/i.test(text)) return "consultation";
+  return "all";
+}
 router.get("/clinics", requirePermission("clinics:view"), async (request, response) => {
   const actor = request.auth!;
   const rows = await db.select({ id: clinics.id, code: clinics.code, name: clinics.name, timezone: clinics.timezone }).from(clinics)
@@ -22,7 +32,10 @@ router.get("/services", requirePermission("services:view"), async (request, resp
   const rows = clinicId
     ? await db.select({ id: services.id, sku: services.sku, name: services.name, category: services.category, description: services.description, metadata: services.metadata, durationMinutes: sql<number | null>`coalesce(${clinicServices.durationMinutes}, ${services.durationMinutes})`, price: sql<number>`coalesce(${clinicServices.price}, ${services.basePrice})`.mapWith(Number) }).from(clinicServices).innerJoin(services, eq(clinicServices.serviceId, services.id)).where(and(eq(clinicServices.clinicId, clinicId), eq(clinicServices.active, true), eq(services.active, true), ...(bookingOnly ? [eq(services.bookingEnabled, true), sql`coalesce(${clinicServices.durationMinutes}, ${services.durationMinutes}) > 0`] : []))).orderBy(asc(services.name))
     : await db.select({ id: services.id, sku: services.sku, name: services.name, category: services.category, description: services.description, metadata: services.metadata, durationMinutes: services.durationMinutes, price: sql<number>`${services.basePrice}`.mapWith(Number) }).from(services).where(and(eq(services.active, true), ...(bookingOnly ? [eq(services.bookingEnabled, true), sql`${services.durationMinutes} > 0`] : []))).orderBy(asc(services.name));
-  response.json({ data: rows });
+  response.json({ data: rows.map((offer) => ({
+    ...offer,
+    appliesTo: offerServiceScope(offer),
+  })) });
 });
 
 router.get("/offers", requirePermission("services:view"), async (request, response) => {
@@ -38,6 +51,6 @@ router.get("/offers", requirePermission("services:view"), async (request, respon
   const now = new Date();
   const rows = await db.select({ id: offers.id, code: offers.code, name: offers.name, description: offers.description, discountType: offers.discountType, discountValue: offers.discountValue, minimumSubtotal: offers.minimumSubtotal, clinicId: offers.clinicId, startsAt: offers.startsAt, endsAt: offers.endsAt })
     .from(offers).where(and(eq(offers.active, true), or(isNull(offers.clinicId), eq(offers.clinicId, clinicId)), or(isNull(offers.startsAt), lte(offers.startsAt, now)), or(isNull(offers.endsAt), gte(offers.endsAt, now)))).orderBy(asc(offers.name));
-  response.json({ data: rows });
+  response.json({ data: rows.map((offer) => ({ ...offer, appliesTo: offerServiceScope(offer) })) });
 });
 export { router as catalogRouter };

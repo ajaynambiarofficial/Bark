@@ -6,7 +6,8 @@ import { PageHeader } from "../components/ui/PageHeader";
 
 interface Clinic { id: string; name: string }
 interface Service { id: string; sku: string; name: string; category: string; durationMinutes: number | null; price: number }
-interface QuoteOffer { id: string; code: string; name: string; description: string; discountType: "percent" | "amount"; discountValue: number | string; minimumSubtotal: number | string }
+type OfferScope = "all" | "grooming" | "consultation" | "vaccination" | "procedures" | "surgery" | "laboratory";
+interface QuoteOffer { id: string; code: string; name: string; description: string; appliesTo: OfferScope; discountType: "percent" | "amount"; discountValue: number | string; minimumSubtotal: number | string }
 interface QuoteLine extends Service { quantity: number; unitPrice: number }
 interface ApiBody<T> { data: T; error?: { message?: string } }
 interface QuoteSnapshot {
@@ -20,6 +21,7 @@ interface QuoteSnapshot {
   codeReference: string;
   discountType: "percent" | "amount";
   discountInput: number;
+  discountAppliesTo: OfferScope;
   lines: QuoteLine[];
 }
 
@@ -35,9 +37,29 @@ async function api<T>(path: string): Promise<T> {
   return body?.data as T;
 }
 
-function QuoteTotals({ lines, type, value }: { lines: QuoteLine[]; type: "percent" | "amount"; value: number }) {
+function isGroomingLine(line: Service) {
+  return /groom|bath|express|trim/i.test(`${line.category} ${line.name}`) || /^(GROOM|NSGR|BATH)/i.test(line.sku);
+}
+
+function lineMatchesScope(line: Service, scope: OfferScope) {
+  if (scope === "all") return true;
+  if (scope === "grooming") return isGroomingLine(line);
+  const text = `${line.category} ${line.name} ${line.sku}`.toLowerCase();
+  if (scope === "vaccination") return /vaccin|immuni[sz]/i.test(text);
+  if (scope === "surgery") return /surger|neuter|spay/i.test(text) || line.sku.startsWith("BARK-SURGERIES-");
+  if (scope === "laboratory") return /laborator|diagnostic|blood test|test panel/i.test(text) || /^(DTLA|TMLA)/i.test(line.sku);
+  if (scope === "procedures") return /procedure/i.test(text);
+  return /consult|health.?check/i.test(text) || /^(DTECGP|CONSULT)/i.test(line.sku);
+}
+
+function scopeLabel(scope: OfferScope) {
+  return scope === "all" ? "all services" : `${scope} services`;
+}
+
+function QuoteTotals({ lines, type, value, appliesTo }: { lines: QuoteLine[]; type: "percent" | "amount"; value: number; appliesTo: OfferScope }) {
   const subtotal = lines.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0);
-  const discount = Math.min(subtotal, type === "percent" ? subtotal * Math.min(Math.max(value, 0), 100) / 100 : Math.max(value, 0));
+  const discountableSubtotal = lines.filter((line) => lineMatchesScope(line, appliesTo)).reduce((sum, line) => sum + line.unitPrice * line.quantity, 0);
+  const discount = Math.min(discountableSubtotal, type === "percent" ? discountableSubtotal * Math.min(Math.max(value, 0), 100) / 100 : Math.max(value, 0));
   return <dl className="ml-auto w-full max-w-sm space-y-2 text-sm"><div className="flex justify-between gap-4"><dt className="text-secondary">Subtotal</dt><dd className="font-semibold tabular-nums text-primary">{currency(subtotal)}</dd></div><div className="flex justify-between gap-4"><dt className="text-secondary">Discount</dt><dd className="font-semibold tabular-nums text-success">−{currency(discount)}</dd></div><div className="flex justify-between gap-4 border-t border-default pt-2 text-base"><dt className="font-semibold text-primary">Estimated total</dt><dd className="font-bold tabular-nums text-primary">{currency(Math.max(0, subtotal - discount))}</dd></div></dl>;
 }
 
@@ -86,8 +108,18 @@ export function QuoteGeneratorPage() {
 
   const selectedClinic = clinics.find((clinic) => clinic.id === clinicId);
   const selectedOffer = offers.find((offer) => offer.id === selectedOfferId);
+  const visibleOffers = offers.filter((offer) => offer.appliesTo === "all" || lines.some((line) => lineMatchesScope(line, offer.appliesTo)));
   const appliedDiscountType = selectedOffer?.discountType ?? discountType;
   const appliedDiscountValue = selectedOffer ? Number(selectedOffer.discountValue) : discountInput;
+  const discountAppliesTo = selectedOffer?.appliesTo ?? "all";
+  const discountableSubtotal = lines.filter((line) => lineMatchesScope(line, selectedOffer?.appliesTo ?? "all")).reduce((sum, line) => sum + line.unitPrice * line.quantity, 0);
+
+  useEffect(() => {
+    if (selectedOffer && selectedOffer.appliesTo !== "all" && !lines.some((line) => lineMatchesScope(line, selectedOffer.appliesTo))) {
+      setSelectedOfferId("");
+      setCodeReference("");
+    }
+  }, [selectedOffer, lines]);
   const filteredServices = useMemo(() => {
     const term = query.trim().toLowerCase();
     return services.filter((service) => !term || [service.name, service.category, service.sku].some((value) => value.toLowerCase().includes(term)));
@@ -123,14 +155,15 @@ export function QuoteGeneratorPage() {
     if (!lines.length || !selectedClinic) return;
     const now = new Date();
     const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}${String(now.getDate()).padStart(2, "0")}-${String(now.getHours()).padStart(2, "0")}${String(now.getMinutes()).padStart(2, "0")}${String(now.getSeconds()).padStart(2, "0")}`;
-    const subtotal = lines.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0);
-    if (selectedOffer && subtotal < Number(selectedOffer.minimumSubtotal)) { setError(`This offer requires a minimum subtotal of ${currency(Number(selectedOffer.minimumSubtotal))}.`); return; }
+    if (selectedOffer && discountableSubtotal < Number(selectedOffer.minimumSubtotal)) { setError(`This offer requires an eligible subtotal of at least ${currency(Number(selectedOffer.minimumSubtotal))}.`); return; }
+    if (selectedOffer?.appliesTo !== "all" && selectedOffer && discountableSubtotal <= 0) { setError(`Add an eligible ${selectedOffer.appliesTo} service to use this offer.`); return; }
     setError(null);
-    setQuote({ reference: `Q-${stamp}`, createdAt: now.toISOString(), customerName, customerPhone, customerEmail, clinicName: selectedClinic.name, offerName: selectedOffer?.name ?? "", codeReference, discountType: appliedDiscountType, discountInput: appliedDiscountValue, lines: lines.map((line) => ({ ...line })) });
+    setQuote({ reference: `Q-${stamp}`, createdAt: now.toISOString(), customerName, customerPhone, customerEmail, clinicName: selectedClinic.name, offerName: selectedOffer?.name ?? "", codeReference, discountType: appliedDiscountType, discountInput: appliedDiscountValue, discountAppliesTo, lines: lines.map((line) => ({ ...line })) });
   };
 
   const quoteSubtotal = quote?.lines.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0) ?? 0;
-  const quoteDiscount = quote ? Math.min(quoteSubtotal, quote.discountType === "percent" ? quoteSubtotal * Math.min(Math.max(quote.discountInput, 0), 100) / 100 : Math.max(quote.discountInput, 0)) : 0;
+  const quoteDiscountableSubtotal = quote?.lines.filter((line) => lineMatchesScope(line, quote.discountAppliesTo)).reduce((sum, line) => sum + line.unitPrice * line.quantity, 0) ?? quoteSubtotal;
+  const quoteDiscount = quote ? Math.min(quoteDiscountableSubtotal, quote.discountType === "percent" ? quoteDiscountableSubtotal * Math.min(Math.max(quote.discountInput, 0), 100) / 100 : Math.max(quote.discountInput, 0)) : 0;
 
   return <div className="space-y-6">
     <PageHeader eyebrow="Pawcare" title="Quote generator" description="Build a clinic service estimate, apply an approved discount, and print or save the quote." action={quote ? <Button variant="secondary" icon={<Printer size={15} />} onClick={() => window.print()} className="print:hidden">Print / Save PDF</Button> : undefined} />
@@ -172,11 +205,11 @@ export function QuoteGeneratorPage() {
 
           <Card className="space-y-4 p-5">
             <h2 className="text-base font-semibold text-primary">Discount</h2>
-            <label className={labelClass}>Configured offer<select value={selectedOfferId} onChange={(event) => { const offer = offers.find((candidate) => candidate.id === event.target.value); setSelectedOfferId(event.target.value); setCodeReference(offer?.code ?? ""); setQuote(null); setError(null); }} className={inputClass}><option value="">Manual approved discount</option>{offers.map((offer) => <option key={offer.id} value={offer.id}>{offer.name} · {offer.discountType === "percent" ? `${offer.discountValue}% off` : `${currency(offer.discountValue)} off`} ({offer.code})</option>)}</select></label>
+            <label className={labelClass}>Configured offer<select value={selectedOfferId} onChange={(event) => { const offer = offers.find((candidate) => candidate.id === event.target.value); setSelectedOfferId(event.target.value); setCodeReference(offer?.code ?? ""); setQuote(null); setError(null); }} className={inputClass}><option value="">Manual approved discount</option>{visibleOffers.map((offer) => <option key={offer.id} value={offer.id}>{offer.name} · {offer.discountType === "percent" ? `${offer.discountValue}% off` : `${currency(offer.discountValue)} off`}{offer.appliesTo !== "all" ? ` · ${scopeLabel(offer.appliesTo)} only` : ""} ({offer.code})</option>)}</select></label>
             {!selectedOffer && <label className={labelClass}>Discount code / approval reference<input value={codeReference} onChange={(event) => { setCodeReference(event.target.value); setQuote(null); }} className={inputClass} placeholder="Enter the approved code or reference" /></label>}
             <div className="grid gap-3 sm:grid-cols-[1fr_1fr]"><label className={labelClass}>Discount type<select disabled={Boolean(selectedOffer)} value={appliedDiscountType} onChange={(event) => { setDiscountType(event.target.value as "percent" | "amount"); setQuote(null); }} className={`${inputClass} disabled:opacity-60`}><option value="percent">Percentage</option><option value="amount">Fixed amount (₹)</option></select></label><label className={labelClass}>Discount value<input disabled={Boolean(selectedOffer)} type="number" min="0" max={appliedDiscountType === "percent" ? 100 : undefined} step="0.01" value={appliedDiscountValue} onChange={(event) => { setDiscountInput(Math.max(0, Number(event.target.value) || 0)); setQuote(null); }} className={`${inputClass} disabled:opacity-60`} /></label></div>
-            {selectedOffer ? <p className="text-xs leading-5 text-info">{selectedOffer.description || `${selectedOffer.name} is configured for this clinic.`} Minimum subtotal: {currency(Number(selectedOffer.minimumSubtotal))}.</p> : <p className="text-xs leading-5 text-muted">Use a configured offer or enter a discount approved for this customer. Manual discount values are recorded on the quote.</p>}
-            <QuoteTotals lines={lines} type={appliedDiscountType} value={appliedDiscountValue} />
+            {selectedOffer ? <p className="text-xs leading-5 text-info">{selectedOffer.description || `${selectedOffer.name} is configured for this clinic.`} {selectedOffer.appliesTo !== "all" ? `Applies to ${scopeLabel(selectedOffer.appliesTo)} only. ` : ""}Minimum eligible subtotal: {currency(Number(selectedOffer.minimumSubtotal))}.</p> : <p className="text-xs leading-5 text-muted">Use a configured offer or enter a discount approved for this customer. Manual discount values are recorded on the quote.</p>}
+            <QuoteTotals lines={lines} type={appliedDiscountType} value={appliedDiscountValue} appliesTo={discountAppliesTo} />
             <Button type="submit" disabled={!lines.length || !customerName.trim() || !customerPhone.trim() || !clinicId} fullWidth icon={<FileText size={16} />}>Generate quote</Button>
           </Card>
         </form> : <Card className="quote-print p-5 sm:p-6">
