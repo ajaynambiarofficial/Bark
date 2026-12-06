@@ -4,7 +4,7 @@ import { Card } from "../ui/Card";
 import { dataSources } from "../../config/data-sources";
 import { loadTodaySnapshot, type TodaySnapshotData } from "../../features/dashboard/today-snapshot.service";
 
-interface Summary { bookings: { total: number; cancelled: number }; escalations: { total: number; breached: number }; agents: { active: number }; clinics: { active: number } }
+interface Summary { bookings: { total: number; cancelled: number } | null; escalations: { total: number; breached: number }; agents: { active: number }; clinics: { active: number } }
 
 export function OperationalSummary() {
   const [summary, setSummary] = useState<Summary | null>(null);

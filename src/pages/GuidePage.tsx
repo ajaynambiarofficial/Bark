@@ -1,11 +1,12 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
-import { ArrowUpRight, BadgePercent, BookOpen, Check, Clock3, Download, Eye, Mail, Map as MapIcon, MapPin, Package, Phone, Search, Stethoscope, X } from "lucide-react";
+import { ArrowUpRight, BadgePercent, BookOpen, Check, CircleHelp, ClipboardList, Clock3, Download, Eye, FileText, Mail, Map as MapIcon, MapPin, Package, Phone, Search, Stethoscope, X } from "lucide-react";
 import { Card } from "../components/ui/Card";
 import guideData from "../features/guide/guide-data.json";
+import { defaultGuideFaqs, type GuideFaq } from "../features/guide/guide-faqs";
 
 const ClinicMap = lazy(() => import("../features/guide/ClinicMap").then((module) => ({ default: module.ClinicMap })));
 
-type GuideTab = "packages" | "services" | "contacts" | "locations" | "map" | "discounts" | "brochures";
+type GuideTab = "packages" | "services" | "contacts" | "locations" | "map" | "discounts" | "brochures" | "package-holders" | "faq" | "sops";
 type PackageCategory = "all" | "wellness" | "grooming";
 type ServiceCategory = "consultation" | "vaccination" | "grooming" | "procedures" | "surgery" | "laboratory";
 
@@ -38,6 +39,7 @@ const clinics = guideData.CLINIC_POC as Clinic[];
 const escalationChain = guideData.ESCALATION_CHAIN as EscalationContact[];
 const cxContacts = guideData.CLINIC_CX_POC as EscalationContact[];
 const sourceUrl = "https://lokeshkrishna1705-prog.github.io/Healthcare_Offer_Sheet/";
+const packageHoldersUrl = "https://script.google.com/a/macros/supertails.in/s/AKfycbyi0c4dhDKXMPtZ2SxfWHKO-nCcEiYrD6Hp-XjyqlLxt8G33lfOCb2Hhc1QXdvcXM2_iw/exec";
 const apiBase = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, "") ?? "/api";
 
 const mainTabs: { id: GuideTab; label: string; icon: typeof Package }[] = [
@@ -48,6 +50,9 @@ const mainTabs: { id: GuideTab; label: string; icon: typeof Package }[] = [
   { id: "map", label: "Find a Clinic", icon: MapIcon },
   { id: "discounts", label: "Discounts", icon: BadgePercent },
   { id: "brochures", label: "Brochure", icon: BookOpen },
+  { id: "package-holders", label: "Package Holders", icon: FileText },
+  { id: "faq", label: "FAQ", icon: CircleHelp },
+  { id: "sops", label: "S.O.Ps", icon: ClipboardList },
 ];
 
 const brochures = [
@@ -314,6 +319,54 @@ function BrochureSection() {
   </div>;
 }
 
+function GuidePlaceholderSection({ title, description }: { title: string; description: string }) {
+  return <Card className="p-5 sm:p-6">
+    <h2 className="text-lg font-semibold text-primary">{title}</h2>
+    <p className="mt-1 text-sm text-secondary">{description}</p>
+    <p className="mt-5 rounded-[var(--radius-md)] border border-dashed border-default bg-subtle/50 p-5 text-center text-sm text-muted">Content will be added here.</p>
+  </Card>;
+}
+
+function PackageHoldersSection() {
+  return <section className="space-y-4" aria-labelledby="package-holders-title">
+    <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+      <div><h2 id="package-holders-title" className="text-lg font-semibold text-primary">Package Holders</h2><p className="mt-1 text-sm text-secondary">Search subscription records by phone number, pet parent, or pet name. Use the clinic and package filters in the lookup.</p></div>
+      <a href={packageHoldersUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-[var(--radius-control)] border border-default bg-elevated px-3.5 text-sm font-semibold text-secondary hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"><ArrowUpRight size={15} aria-hidden="true" />Open lookup separately</a>
+    </div>
+    <div className="overflow-hidden rounded-[var(--radius-lg)] border border-default bg-surface">
+      <iframe title="BLR Clinic Subscriptions package holder lookup" src={packageHoldersUrl} loading="lazy" referrerPolicy="no-referrer" className="block h-[min(82vh,1100px)] min-h-[680px] w-full bg-surface max-sm:min-h-[760px]" />
+    </div>
+    <p className="text-xs leading-5 text-muted">This lookup is provided by the BLR Clinic Subscriptions script. If it asks you to sign in or does not load here, open it separately. Search access follows the Google script’s access settings.</p>
+  </section>;
+}
+
+function FaqSection() {
+  const [faqs, setFaqs] = useState<GuideFaq[]>(defaultGuideFaqs);
+  const [query, setQuery] = useState("");
+  const [category, setCategory] = useState("All topics");
+  useEffect(() => {
+    let active = true;
+    void fetch(`${apiBase}/public/guide-faqs`).then((response) => response.ok ? response.json() as Promise<{ data?: GuideFaq[] }> : null)
+      .then((body) => { if (active && Array.isArray(body?.data)) setFaqs(body.data); }).catch(() => { /* Keep the built-in guide FAQs available if the server is offline. */ });
+    return () => { active = false; };
+  }, []);
+  const categories = ["All topics", ...Array.from(new Set(faqs.map((faq) => faq.category)))];
+  const normalizedQuery = query.trim().toLowerCase();
+  const results = faqs.filter((faq) => (category === "All topics" || faq.category === category)
+    && (!normalizedQuery || `${faq.category} ${faq.question} ${faq.answer}`.toLowerCase().includes(normalizedQuery)));
+
+  return <section className="space-y-4" aria-labelledby="guide-faq-title">
+    <div><h2 id="guide-faq-title" className="text-lg font-semibold text-primary">Frequently asked questions</h2><p className="mt-1 text-sm text-secondary">Quick answers about packages, services, clinic details, and using this guide.</p></div>
+    <SearchBox value={query} onChange={setQuery} placeholder="Search questions and answers…" label="Search FAQs" onClear={() => setQuery("")} />
+    <div className="flex flex-wrap gap-2" aria-label="Filter FAQs by topic">{categories.map((item) => <button key={item} type="button" aria-pressed={category === item} onClick={() => setCategory(item)} className={`min-h-9 rounded-full px-3.5 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${category === item ? "bg-brand text-on-brand" : "border border-default bg-elevated text-secondary hover:bg-hover"}`}>{item}</button>)}</div>
+    <p className="text-xs text-muted" aria-live="polite">{results.length} answer{results.length === 1 ? "" : "s"}</p>
+    {results.length ? <div className="space-y-2">{results.map((faq) => <details key={faq.question} className="group rounded-[var(--radius-md)] border border-default bg-surface p-4">
+      <summary className="cursor-pointer list-none pr-6 text-sm font-semibold text-primary marker:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">{faq.question}<span className="float-right text-brand transition-transform group-open:rotate-45" aria-hidden="true">+</span></summary>
+      <p className="mt-3 border-t border-default pt-3 text-sm leading-6 text-secondary">{faq.answer}</p>
+    </details>)}</div> : <Card className="p-6 text-center text-sm text-secondary">No FAQs match your search. Try another term or topic.</Card>}
+  </section>;
+}
+
 export function GuidePage() {
   const [tab, setTab] = useState<GuideTab>("services");
   return (
@@ -339,6 +392,9 @@ export function GuidePage() {
         {tab === "map" && <Suspense fallback={<Card className="p-8 text-center text-sm text-secondary">Loading the clinic map…</Card>}><ClinicMap /></Suspense>}
         {tab === "discounts" && <div aria-label="Discounts content" />}
         {tab === "brochures" && <BrochureSection />}
+        {tab === "package-holders" && <PackageHoldersSection />}
+        {tab === "faq" && <FaqSection />}
+        {tab === "sops" && <GuidePlaceholderSection title="S.O.Ps" description="Standard operating procedures for clinic teams." />}
       </section>
     </div>
   );

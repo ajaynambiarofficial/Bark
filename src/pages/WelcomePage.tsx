@@ -1,4 +1,5 @@
-import { ArrowRight, Building2, CircleUserRound, Headphones, ShieldCheck } from "lucide-react";
+import { ArrowRight, Building2, CircleUserRound, Headphones, RefreshCw, ShieldCheck, UsersRound } from "lucide-react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { useAuth } from "../auth/AuthContext";
 import { Avatar } from "../components/ui/Avatar";
@@ -10,6 +11,7 @@ import { BookingGoalTracker } from "../components/dashboard/BookingGoalTracker";
 import { OperationalSummary } from "../components/dashboard/OperationalSummary";
 import { MyAgentGoals } from "../components/dashboard/MyAgentGoals";
 import { AgentProductivityDashboard } from "../components/dashboard/AgentProductivityDashboard";
+import { loadMyRoster, type RosterDay } from "../features/dashboard/roster.service";
 
 function getGreeting(date = new Date()): string {
   const hour = date.getHours();
@@ -43,11 +45,33 @@ function CallQualityScore() {
   );
 }
 
+function RosterCard({ displayName, email }: { displayName: string; email: string }) {
+  const [days, setDays] = useState<RosterDay[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true);
+    void loadMyRoster(displayName, email, controller.signal).then((result) => { setDays(result); setError(false); })
+      .catch(() => { if (!controller.signal.aborted) setError(true); })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [displayName, email, refreshKey]);
+  const stateTone = (day: RosterDay) => day.status === "working" ? "text-success" : day.status === "off" ? "text-muted" : day.status === "unmatched" || day.status === "ambiguous" ? "text-warning" : "text-secondary";
+  return <section aria-label="My work roster" className="w-[min(19rem,calc(100vw-5rem))] rounded-[var(--radius-md)] border border-default bg-surface px-4 py-3 shadow-[var(--shadow-card)]">
+    <div className="flex items-center gap-2"><span className="grid size-8 shrink-0 place-items-center rounded-full bg-brand-soft text-brand-strong"><UsersRound size={15} aria-hidden="true" /></span><h2 className="text-sm font-semibold text-primary">Roster</h2><button type="button" onClick={() => setRefreshKey((key) => key + 1)} disabled={loading} aria-label="Refresh my roster" className="ml-auto grid size-8 place-items-center rounded-md text-muted hover:bg-hover hover:text-primary disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"><RefreshCw size={14} className={loading ? "animate-spin" : ""} aria-hidden="true" /></button></div>
+    {error ? <p role="status" className="mt-2 text-xs text-warning">Roster unavailable. Try refreshing.</p> : loading ? <p className="mt-2 text-xs text-muted">Loading today’s shifts…</p> : <div className="mt-2 space-y-1.5">{days.map((day) => <div key={day.dateKey} className="grid grid-cols-[6.8rem_minmax(0,1fr)] gap-2 text-xs"><span className="text-muted">{day.label}</span><span className={`truncate font-medium ${stateTone(day)}`} title={day.shift}>{day.shift}</span></div>)}</div>}
+  </section>;
+}
+
 export function WelcomePage() {
   const { employee } = useAuth();
   if (!employee) return null;
   const role = roleDefinitions[employee.role];
-  const isBookingAgent = employee.role === "sales-agent" || employee.role === "outsource-agent";
+  const isSalesAgent = employee.role === "sales-agent";
+  const isOutsourceAgent = employee.role === "outsource-agent";
+  const canViewRoster = isSalesAgent || isOutsourceAgent;
   const firstName = employee.displayName.replace(/^Dr\.\s+/, "").split(" ")[0] ?? employee.displayName;
 
   return (
@@ -56,16 +80,16 @@ export function WelcomePage() {
         eyebrow="Your workspace"
         title={`${getGreeting()}, ${firstName}.`}
         description="Welcome to Bark. Everything you need to stay connected across teams starts here."
-        action={employee.role === "sales-agent" ? <CallQualityScore /> : undefined}
+        action={canViewRoster ? <div className="flex flex-wrap gap-2">{isSalesAgent && <CallQualityScore />}<RosterCard displayName={employee.displayName} email={employee.email} /></div> : undefined}
       />
 
-      {isBookingAgent && <BookingGoalTracker />}
+      {isSalesAgent && <BookingGoalTracker />}
 
-      {isBookingAgent && <MyAgentGoals />}
+      {isSalesAgent && <MyAgentGoals />}
 
-      <OperationalSummary />
+      {!isOutsourceAgent && <OperationalSummary />}
 
-      <TodaySnapshot />
+      {!isOutsourceAgent && <TodaySnapshot />}
 
       <AgentProductivityDashboard employee={employee} />
 

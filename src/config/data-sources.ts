@@ -34,6 +34,10 @@ export const dataSources = {
       spreadsheetId: "1IEbFIkSBYq4RdcNglcy7AEwv2TywpfE9Zbi3xeu7Nso",
       sheetName: "Goal | OND",
     },
+    roster: {
+      spreadsheetId: "1IEbFIkSBYq4RdcNglcy7AEwv2TywpfE9Zbi3xeu7Nso",
+      sheetName: " Roster 2.0",
+    },
   },
   diagnostics: {
     spreadsheetId: "1rf9G4Nx74hJrKLmpI-SiYE8juJAeULZ1BM2wfaJJKA0",

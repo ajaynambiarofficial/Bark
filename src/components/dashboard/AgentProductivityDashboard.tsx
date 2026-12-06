@@ -97,6 +97,23 @@ export function AgentProductivityDashboard({ employee }: { employee: Employee })
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [externalMatchKeys, setExternalMatchKeys] = useState<string[] | null>(null);
+  const [externalRosterError, setExternalRosterError] = useState(false);
+
+  useEffect(() => {
+    if (employee.role !== "outsource-agent") return;
+    const controller = new AbortController();
+    void fetch(`${dataSources.internalApi.baseUrl}/dashboard/external-productivity-agents`, { credentials: "include", signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Could not load the authorized productivity roster.");
+        const result = await response.json() as { data?: string[] };
+        if (!Array.isArray(result.data)) throw new Error("The authorized productivity roster is invalid.");
+        setExternalMatchKeys(result.data);
+        setExternalRosterError(false);
+      })
+      .catch(() => { if (!controller.signal.aborted) { setExternalMatchKeys([]); setExternalRosterError(true); } });
+    return () => controller.abort();
+  }, [employee.role]);
 
   useEffect(() => {
     let active = true;
@@ -115,29 +132,35 @@ export function AgentProductivityDashboard({ employee }: { employee: Employee })
 
   const agents = useMemo(() => {
     const rows = data?.agents ?? [];
-    return employee.role === "sales-agent" ? rows.filter((agent) => belongsToEmployee(agent, employee)) : rows;
-  }, [data, employee]);
+    if (employee.role === "sales-agent") return rows.filter((agent) => belongsToEmployee(agent, employee));
+    if (employee.role === "outsource-agent") {
+      const allowed = new Set(externalMatchKeys ?? []);
+      return rows.filter((agent) => allowed.has(normalizeAgentLogin(agent.loginName)));
+    }
+    return rows;
+  }, [data, employee, externalMatchKeys]);
   const teamAgents = data?.agents ?? [];
   if (!salesRoles.has(employee.role)) return null;
 
-  const isOwnView = employee.role === "sales-agent" || employee.role === "outsource-agent";
+  const isOwnView = employee.role === "sales-agent";
+  const isExternalView = employee.role === "outsource-agent";
   const kpis = [
-    { label: isOwnView ? "My calls" : "Team calls", value: totalFor(agents, "calls"), icon: PhoneCall, tone: "bg-brand-soft text-brand-strong" },
+    { label: isOwnView ? "My calls" : isExternalView ? "External calls" : "Team calls", value: totalFor(agents, "calls"), icon: PhoneCall, tone: "bg-brand-soft text-brand-strong" },
     { label: "Tickets", value: totalFor(agents, "tickets"), icon: Activity, tone: "bg-info-soft text-info" },
     { label: "Follow-ups due", value: totalFor(agents, "followUpsDue"), icon: CalendarClock, tone: "bg-warning-soft text-warning" },
-    { label: isOwnView ? "My login" : "Agents logged in", value: isOwnView ? agents[0]?.loginTime || "—" : agents.length, icon: Headphones, tone: "bg-subtle text-secondary" },
+    { label: isOwnView ? "My login" : isExternalView ? "External agents logged in" : "Agents logged in", value: isOwnView ? agents[0]?.loginTime || "—" : agents.length, icon: Headphones, tone: "bg-subtle text-secondary" },
   ];
 
   return <section aria-labelledby="agent-productivity-heading" className="space-y-4">
     <Card className="overflow-hidden">
       <div className="flex flex-col gap-4 border-b border-default px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-        <div className="min-w-0"><p className="text-xs font-semibold uppercase tracking-[0.12em] text-brand-strong">Live team activity</p><h2 id="agent-productivity-heading" className="mt-1 text-xl font-semibold tracking-[-0.025em] text-primary">{isOwnView ? "My productivity today" : "Agent productivity today"}</h2><p className="mt-1 text-sm text-secondary">{isOwnView ? "Your calls, tickets, follow-ups, and break time." : "Live call and ticket activity for each logged-in agent."}</p><p className="mt-2 text-xs text-muted">{data?.reportDate || "Loading report date…"}{data?.updatedAt ? ` · ${data.updatedAt}` : ""}</p></div>
-        <div className="flex shrink-0 flex-wrap gap-2 self-start sm:self-auto"><button type="button" onClick={() => setRefreshKey((key) => key + 1)} disabled={loading} aria-label="Refresh agent productivity" className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-[var(--radius-control)] border border-default bg-elevated px-3 text-secondary transition-colors hover:bg-hover hover:text-primary disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"><RefreshCw size={16} className={loading ? "animate-spin" : ""} /></button><a href={workbookUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-[var(--radius-control)] border border-default bg-elevated px-3 text-sm font-semibold text-secondary transition-colors hover:bg-hover hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">Open source sheet <ArrowUpRight size={16} /></a></div>
+        <div className="min-w-0"><p className="text-xs font-semibold uppercase tracking-[0.12em] text-brand-strong">{isExternalView ? "External partner activity" : "Live team activity"}</p><h2 id="agent-productivity-heading" className="mt-1 text-xl font-semibold tracking-[-0.025em] text-primary">{isOwnView ? "My productivity today" : isExternalView ? "External productivity today" : "Agent productivity today"}</h2><p className="mt-1 text-sm text-secondary">{isOwnView ? "Your calls, tickets, follow-ups, and break time." : isExternalView ? "Live activity for accounts outside the Supertails email domains." : "Live call and ticket activity for each logged-in agent."}</p><p className="mt-2 text-xs text-muted">{data?.reportDate || "Loading report date…"}{data?.updatedAt ? ` · ${data.updatedAt}` : ""}</p></div>
+        <div className="flex shrink-0 flex-wrap gap-2 self-start sm:self-auto"><button type="button" onClick={() => setRefreshKey((key) => key + 1)} disabled={loading} aria-label="Refresh agent productivity" className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-[var(--radius-control)] border border-default bg-elevated px-3 text-secondary transition-colors hover:bg-hover hover:text-primary disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"><RefreshCw size={16} className={loading ? "animate-spin" : ""} /></button>{!isExternalView && <a href={workbookUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-[var(--radius-control)] border border-default bg-elevated px-3 text-sm font-semibold text-secondary transition-colors hover:bg-hover hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">Open source sheet <ArrowUpRight size={16} /></a>}</div>
       </div>
       {error && <p role="status" className="border-b border-warning/30 bg-warning-soft px-5 py-2 text-xs text-warning sm:px-6">The productivity sheet couldn’t be refreshed. Showing the last available data.</p>}
       <div className="grid gap-px bg-default sm:grid-cols-2 xl:grid-cols-4">{kpis.map(({ label, value, icon: Icon, tone }) => <div key={label} className="flex items-center gap-3 bg-surface px-5 py-4 sm:px-6"><span className={`grid size-10 shrink-0 place-items-center rounded-xl ${tone}`}><Icon size={18} /></span><div className="min-w-0"><p className="truncate text-xs text-secondary">{label}</p><p className="mt-0.5 text-xl font-semibold tabular-nums text-primary">{value ?? (loading ? <LoaderCircle size={17} className="animate-spin" /> : "—")}</p></div></div>)}</div>
       <div className="p-4 sm:p-5">
-        {agents.length ? isOwnView && teamAgents.length ? <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(300px,0.9fr)]"><AgentCard agent={agents[0]!} /><TeamAverageComparison agent={agents[0]!} team={teamAgents} /></div> : <div className="grid gap-4 xl:grid-cols-2">{agents.map((agent) => <AgentCard key={agent.loginName} agent={agent} />)}</div> : <div className="rounded-lg border border-dashed border-default px-5 py-8 text-center text-sm text-secondary">{loading ? "Loading live agent productivity…" : isOwnView ? "Your login isn’t listed in the live productivity sheet yet." : "No agents are currently listed in the live productivity sheet."}</div>}
+        {agents.length ? isOwnView && teamAgents.length ? <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(300px,0.9fr)]"><AgentCard agent={agents[0]!} /><TeamAverageComparison agent={agents[0]!} team={teamAgents} /></div> : <div className="grid gap-4 xl:grid-cols-2">{agents.map((agent) => <AgentCard key={agent.loginName} agent={agent} />)}</div> : <div className="rounded-lg border border-dashed border-default px-5 py-8 text-center text-sm text-secondary">{externalRosterError ? "Authorized productivity accounts could not be matched. Contact an administrator." : employee.role === "outsource-agent" && externalMatchKeys === null ? "Loading authorized productivity accounts…" : loading ? "Loading live agent productivity…" : isOwnView ? "Your login isn’t listed in the live productivity sheet yet." : "No agents are currently listed in the live productivity sheet."}</div>}
         <p className="mt-4 border-t border-default pt-3 text-xs leading-5 text-muted">Source: “Agent Productivity (Live)” in the CX Clinic Dashboard workbook. Refreshes automatically every 2 minutes. Break totals include tea, lunch, and follow-up breaks; meeting and other AUX time are excluded by the source sheet.</p>
       </div>
     </Card>

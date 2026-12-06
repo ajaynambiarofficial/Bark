@@ -155,6 +155,13 @@
       "when": 1796386400000,
       "tag": "0021_drive_escalation_attachments",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796500000000,
+      "tag": "0022_limit_outsource_agent_access",
+      "breakpoints": true
     }
   ]
 }

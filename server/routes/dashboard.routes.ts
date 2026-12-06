@@ -27,6 +27,21 @@ router.get("/leaderboard-agents", requirePermission("dashboard:view:self"), asyn
   response.json({ data: agents });
 });
 
+router.get("/external-productivity-agents", requirePermission("dashboard:view:external-productivity"), async (_request, response) => {
+  const activeUsers = await db.select({ email: users.email, displayName: users.displayName })
+    .from(users).where(eq(users.accountStatus, "active"));
+  const isExternalAccount = ({ email }: { email: string }) => {
+    const domain = email.trim().toLowerCase().split("@").at(-1) ?? "";
+    const isCompanyDomain = ["supertails.com", "supertails.in"].some((companyDomain) => domain === companyDomain || domain.endsWith(`.${companyDomain}`));
+    return !isCompanyDomain;
+  };
+  const accountMatchKeys = (account: { email: string; displayName: string }) => [account.displayName, account.email.split("@")[0] ?? ""]
+    .map((value) => value.toLocaleLowerCase().replace(/[^a-z0-9]/g, "")).filter(Boolean);
+  const companyMatchKeys = new Set(activeUsers.filter((account) => !isExternalAccount(account)).flatMap(accountMatchKeys));
+  const matchKeys = activeUsers.filter(isExternalAccount).flatMap(accountMatchKeys).filter((key) => !companyMatchKeys.has(key));
+  response.json({ data: [...new Set(matchKeys)] });
+});
+
 router.get("/summary", requirePermission("dashboard:view:self"), async (request, response) => {
   const { from, to } = parseQuery(request, dateQuery);
   const actor = request.auth!;
@@ -50,7 +65,7 @@ router.get("/summary", requirePermission("dashboard:view:self"), async (request,
     activeClinicQuery,
     global ? db.select({ id: auditEvents.id, action: auditEvents.action, entityType: auditEvents.entityType, entityId: auditEvents.entityId, createdAt: auditEvents.createdAt }).from(auditEvents).where(and(gt(auditEvents.createdAt, from), sql`${auditEvents.createdAt} <= ${to}`)).orderBy(sql`${auditEvents.createdAt} desc`).limit(10) : Promise.resolve([]),
   ]);
-  response.json({ data: { period: { from, to }, bookings: { total: bookingCount[0]?.value ?? 0, cancelled: cancelledCount[0]?.value ?? 0 }, escalations: { total: escalationCount[0]?.value ?? 0, breached: breachedCount[0]?.value ?? 0 }, agents: { active: activeAgents[0]?.value ?? 0 }, clinics: { active: activeClinics[0]?.value ?? 0 }, recentActivity } });
+  response.json({ data: { period: { from, to }, bookings: actor.roleKey === "outsource-agent" ? null : { total: bookingCount[0]?.value ?? 0, cancelled: cancelledCount[0]?.value ?? 0 }, escalations: { total: escalationCount[0]?.value ?? 0, breached: breachedCount[0]?.value ?? 0 }, agents: { active: activeAgents[0]?.value ?? 0 }, clinics: { active: activeClinics[0]?.value ?? 0 }, recentActivity } });
 });
 
 export { router as dashboardRouter };

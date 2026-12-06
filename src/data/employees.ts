@@ -7,9 +7,9 @@ export const roleDefinitions: Record<EmployeeRole, RoleDefinition> = {
     permissions: ["escalations:view", "escalations:create"],
   },
   "outsource-agent": {
-    label: "Outsource Agent",
-    welcomeCopy: "Manage your operational escalations and stay connected with clinic teams.",
-    permissions: ["escalations:view", "escalations:create"],
+    label: "Outsource Agents",
+    welcomeCopy: "Review your productivity and use the clinic service tools.",
+    permissions: [],
   },
   "sales-team-lead": {
     label: "Sales Team Lead",

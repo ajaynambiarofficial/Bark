@@ -1,5 +1,6 @@
 import { APP_MODULES } from "./app-modules";
 import type { AppModuleKey } from "./app-modules";
+import { isModuleEnabledByRoleDefault } from "./role-module-defaults";
 
 const STORAGE_KEY = "bark.module-visibility.v1";
 type ScopeVisibility = Partial<Record<AppModuleKey, boolean>>;
@@ -15,7 +16,9 @@ function readStoredVisibility(): StoredVisibility {
 
 export function isMockModuleEnabled(key: AppModuleKey, roleKey?: string | null) {
   const stored = readStoredVisibility();
-  return stored.roles?.[roleKey ?? ""]?.[key] ?? stored.defaults?.[key] ?? true;
+  const roleOverride = stored.roles?.[roleKey ?? ""]?.[key];
+  const globalDefault = stored.defaults?.[key] ?? true;
+  return roleOverride ?? (globalDefault && isModuleEnabledByRoleDefault(roleKey, key));
 }
 
 export function getMockModuleStates(roleKey?: string | null) {
