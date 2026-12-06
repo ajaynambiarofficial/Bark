@@ -717,7 +717,6 @@
       "email": "pamela.mlovespets@supertails.in",
       "phone": "8240440527",
       "zone": "South & East",
-      "zonalHead": "Niraj Manani",
       "address": "Ground Floor, Athira Heights, 795A, NH 44, AECS Layout, Singasandra, Bengaluru, Karnataka 560114",
       "hours": "10 AM – 10 PM · All days"
     },
@@ -730,7 +729,6 @@
       "email": "dheeraj.rlovespets@supertails.in",
       "phone": "8850335710",
       "zone": "South & East",
-      "zonalHead": "Niraj Manani",
       "address": "29/2, Bannerghatta Rd, Vijayashri Layout, Syndicate Bank Colony, Omkar Nagar, Hulimavu, Bengaluru, Karnataka 560076",
       "hours": "9 AM – 10 PM · All days"
     },
@@ -739,11 +737,10 @@
       "lat": 12.9190414,
       "lng": 77.5639995,
       "number": "80502 12988",
-      "manager": "Kumar T",
-      "email": "kumar.t@supertails.in",
-      "phone": "9591545550",
+      "manager": "Rohit",
+      "email": "rohith.rlovespets@supertails.in",
+      "phone": "8618965248",
       "zone": "South & East",
-      "zonalHead": "Niraj Manani",
       "address": "1587, 36th Cross, Outer Ring Rd, Banashankari 2nd Stage, Banashankari, Bengaluru, Karnataka 560070",
       "hours": "9 AM – 10 PM · All days"
     },
@@ -756,7 +753,6 @@
       "email": "shilolovespets@supertails.in",
       "phone": "9731921412",
       "zone": "South & East",
-      "zonalHead": "Niraj Manani",
       "address": "Ground Floor, Site No. 2, No. 6/4, Kundalahalli Main Rd, opposite Smart Bazar, Lakshminarayana Pura, AECS Layout, Munnekolala, Bengaluru, Karnataka 560037",
       "hours": "9 AM – 10 PM · All days"
     },
@@ -765,11 +761,10 @@
       "lat": 12.9846718,
       "lng": 77.7491112,
       "number": "80501 78007",
-      "manager": "Abhilash",
-      "email": "abhilash.mlovespets@supertails.in",
-      "phone": "7899386409",
+      "manager": "Supreeth",
+      "email": "supreeth.blovespets@supertails.in",
+      "phone": "7483049034",
       "zone": "South & East",
-      "zonalHead": "Niraj Manani",
       "address": "Shubhtaa Towwers, Site No. 10, Prashant Layout ITPL, Whitefield Main Rd, Bengaluru, Karnataka 560066",
       "hours": "9 AM – 10 PM · All days"
     },
@@ -778,11 +773,10 @@
       "lat": 13.0198356,
       "lng": 77.7087264,
       "number": "80502 23007",
-      "manager": "Deepak Alwin",
-      "email": "deepak.alovespets@supertails.in",
-      "phone": "7019850360",
+      "manager": "Harikrishnan",
+      "email": "harikrishnan.rlovespets@supertails.in",
+      "phone": "7760023293",
       "zone": "South & East",
-      "zonalHead": "Niraj Manani",
       "address": "646/1A and 646/1B, Athithi Layout, S.T Halli, Bhattarahalli, Krishnarajapuram, Bengaluru, Karnataka 560036",
       "hours": "9 AM – 7 PM · All days"
     },
@@ -795,7 +789,6 @@
       "email": "aishwarya.klovespets@supertails.in",
       "phone": "6364431121",
       "zone": "North & Central",
-      "zonalHead": "Akshay Amrith",
       "address": "Ground Floor, No. 7, Balaji Arcade, New BEL Rd, opposite HP Petrol Bunk, Chikkamaranahalli, Dollars Colony, R.M.V. 2nd Stage, Bengaluru, Karnataka 560094",
       "hours": "10 AM – 7 PM"
     },
@@ -808,7 +801,6 @@
       "email": "saji.rlovespets@supertails.in",
       "phone": "9743789001",
       "zone": "North & Central",
-      "zonalHead": "Akshay Amrith",
       "address": "7, 2nd Cross Rd, D-Block, Gayatrinagar, Rajajinagar, Bengaluru, Karnataka 560010",
       "hours": "9 AM – 10 PM · All days"
     },
@@ -821,7 +813,6 @@
       "email": "abhilash.mlovespets@supertails.in",
       "phone": "7899386409",
       "zone": "North & Central",
-      "zonalHead": "Akshay Amrith",
       "address": "First Floor, No. 160, RT Nagar Main Rd, Phase 3, Matadahalli, Krishnappa Block, Ganganagar, Bengaluru, Karnataka 560032",
       "hours": "9 AM – 10 PM · All days"
     },
@@ -834,7 +825,6 @@
       "email": "mohammed.zabiullahlovespets@supertails.in",
       "phone": "7892880441",
       "zone": "North & Central",
-      "zonalHead": "Akshay Amrith",
       "address": "156, 1st Cross Rd, 1st Block Koramangala, Koramangala, Bengaluru, Karnataka 560034",
       "hours": "9 AM – 10 PM · All days"
     },
@@ -843,11 +833,10 @@
       "lat": 13.0092304,
       "lng": 77.6431912,
       "number": "99028 59265",
-      "manager": "Kumar T",
-      "email": "kumar.t@supertails.in",
-      "phone": "9591545550",
+      "manager": "Ganesh",
+      "email": "ganesh.nlovespets@supertails.in",
+      "phone": "8904489909",
       "zone": "North & Central",
-      "zonalHead": "Akshay Amrith",
       "address": "IGN Towers, Dodda Banaswadi Main Rd, Ram Gopal Layout, Subbannaiah Palya, Banaswadi, Bengaluru, Karnataka 560033",
       "hours": "Open 24 hours"
     },
@@ -860,39 +849,54 @@
       "email": "dinesh.rlovespets@supertails.in",
       "phone": "8892242271",
       "zone": "North & Central",
-      "zonalHead": "Akshay Amrith",
       "address": "Plot No. 709, 7th Main Road, 80ft Road, HAL 2nd Stage, Bengaluru, Karnataka 560038",
       "hours": "9 AM – 10 PM · All days"
     }
   ],
   "ESCALATION_CHAIN": [
     {
-      "level": "Level 2",
-      "role": "Zonal Head — South & East",
-      "name": "Niraj Manani",
-      "email": "niraj.mlovespets@supertails.com",
-      "phone": "8160520680"
-    },
-    {
-      "level": "Level 2",
-      "role": "Zonal Head — North & Central",
+      "role": "Area / Ops lead",
       "name": "Akshay Amrith",
+      "clinic": "All clinics",
       "email": "akshay.alovespets@supertails.com",
       "phone": "9972650546"
     },
     {
-      "level": "Level 3",
-      "role": "City Operations Head — Bangalore",
-      "name": "Sumeet Bhat",
-      "email": "sumeetlovespets@supertails.com",
-      "phone": "7303523001"
-    },
-    {
-      "level": "Level 4",
-      "role": "HOD",
+      "role": "Clinic Ops Head, final escalation",
       "name": "Harsh Chandak",
+      "clinic": "All clinics",
       "email": "harshlovespets@supertails.com",
       "phone": "8692917727"
+    },
+    {
+      "role": "Role not specified in sheet",
+      "name": "Kumar T",
+      "clinic": "All clinics",
+      "email": "kumar.t@supertails.in",
+      "phone": "9591545550"
+    }
+  ],
+  "CLINIC_CX_POC": [
+    {
+      "role": "CX central calling, level 1",
+      "name": "Lokesh",
+      "clinic": "All clinics",
+      "email": "lokesh.klovespets@supertails.com",
+      "phone": "8971558538"
+    },
+    {
+      "role": "CX central calling, level 2",
+      "name": "Akshay S",
+      "clinic": "All clinics",
+      "email": "akshay.slovespets@supertails.in",
+      "phone": "9900147659"
+    },
+    {
+      "role": "CX central calling, level 3",
+      "name": "PG (Prasanth Gandla)",
+      "clinic": "All clinics",
+      "email": "prasanth.glovespets@supertails.com",
+      "phone": "9951425921"
     }
   ]
 }

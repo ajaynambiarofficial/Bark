@@ -25,9 +25,9 @@ interface ConsultationReference { name: string; desc: string }
 interface GroomingGuideline { icon: string; title: string; points: string[] }
 interface Clinic {
   clinic: string; lat: number; lng: number; number: string; manager: string; email: string; phone: string;
-  zone: string; zonalHead: string; address: string | null; hours: string;
+  zone: string; address: string | null; hours: string;
 }
-interface EscalationContact { level: string; role: string; name: string; email: string; phone: string }
+interface EscalationContact { role: string; name: string; clinic: string; email: string; phone: string }
 interface CatalogService { id: string; sku: string; name: string; category: string; durationMinutes: number | null; price: number; description: string; metadata: Record<string, unknown> }
 interface ApiEnvelope<T> { data: T; error?: { message?: string } }
 
@@ -36,6 +36,7 @@ const consultationReferences = guideData.CONSULTATION_PRICES as ConsultationRefe
 const groomingGuidelines = guideData.GROOMING_GUIDELINES as GroomingGuideline[];
 const clinics = guideData.CLINIC_POC as Clinic[];
 const escalationChain = guideData.ESCALATION_CHAIN as EscalationContact[];
+const cxContacts = guideData.CLINIC_CX_POC as EscalationContact[];
 const sourceUrl = "https://lokeshkrishna1705-prog.github.io/Healthcare_Offer_Sheet/";
 const apiBase = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, "") ?? "/api";
 
@@ -259,11 +260,15 @@ function ServiceSection() {
 function ClinicContactCard({ clinic }: { clinic: Clinic }) {
   return (
     <Card className="p-5">
-      <div className="flex items-start justify-between gap-3"><div><span className="rounded-full bg-brand-soft px-2.5 py-1 text-[10px] font-semibold text-brand-strong">Level 1 · Clinic</span><h3 className="mt-3 text-base font-semibold text-primary">{clinic.clinic}</h3></div><a href={`tel:${clinic.number.replace(/\s/g, "")}`} aria-label={`Call ${clinic.clinic}`} className="grid size-9 shrink-0 place-items-center rounded-full bg-success-soft text-success hover:bg-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"><Phone size={16} /></a></div>
-      <dl className="mt-3 space-y-2 text-xs"><div><dt className="inline text-muted">Clinic line: </dt><dd className="inline font-semibold text-primary">{clinic.number}</dd></div><div><dt className="inline text-muted">Central Manager: </dt><dd className="inline font-semibold text-primary">{clinic.manager}</dd></div><div className="flex items-start gap-1.5"><dt className="shrink-0 text-muted">Phone:</dt><dd><a className="text-secondary underline-offset-2 hover:text-brand-strong hover:underline" href={`tel:${clinic.phone}`}>{clinic.phone}</a></dd></div><div className="flex items-start gap-1.5"><dt className="mt-0.5 shrink-0 text-muted"><Mail size={13} /></dt><dd className="min-w-0"><a className="break-all text-secondary underline-offset-2 hover:text-brand-strong hover:underline" href={`mailto:${clinic.email}`}>{clinic.email}</a></dd></div></dl>
-      <div className="mt-4 border-t border-default pt-3 text-xs text-secondary">{clinic.zone ? <>Zone: <strong className="text-primary">{clinic.zone}</strong><span className="text-muted"> · escalate to </span><strong className="text-primary">{clinic.zonalHead}</strong></> : <span className="italic text-muted">Zone not assigned — see escalation chain below.</span>}</div>
+      <div className="flex items-start justify-between gap-3"><div><span className="rounded-full bg-brand-soft px-2.5 py-1 text-[10px] font-semibold text-brand-strong">Clinic Head</span><h3 className="mt-3 text-base font-semibold text-primary">{clinic.clinic}</h3></div><a href={`tel:${clinic.number.replace(/\s/g, "")}`} aria-label={`Call ${clinic.clinic}`} className="grid size-9 shrink-0 place-items-center rounded-full bg-success-soft text-success hover:bg-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"><Phone size={16} /></a></div>
+      <dl className="mt-3 space-y-2 text-xs"><div><dt className="inline text-muted">Clinic line: </dt><dd className="inline font-semibold text-primary">{clinic.number}</dd></div><div><dt className="inline text-muted">Clinic Head: </dt><dd className="inline font-semibold text-primary">{clinic.manager}</dd></div><div className="flex items-start gap-1.5"><dt className="shrink-0 text-muted">Phone:</dt><dd><a className="text-secondary underline-offset-2 hover:text-brand-strong hover:underline" href={`tel:${clinic.phone}`}>{clinic.phone}</a></dd></div><div className="flex items-start gap-1.5"><dt className="mt-0.5 shrink-0 text-muted"><Mail size={13} /></dt><dd className="min-w-0"><a className="break-all text-secondary underline-offset-2 hover:text-brand-strong hover:underline" href={`mailto:${clinic.email}`}>{clinic.email}</a></dd></div></dl>
+      {clinic.zone && <div className="mt-4 border-t border-default pt-3 text-xs text-secondary">Zone: <strong className="text-primary">{clinic.zone}</strong><span className="text-muted"> · use the operations POCs below for escalation.</span></div>}
     </Card>
   );
+}
+
+function POCContactCard({ contact }: { contact: EscalationContact }) {
+  return <Card className="p-5"><span className="rounded-full bg-info-soft px-2.5 py-1 text-[10px] font-semibold text-info">{contact.clinic}</span><h3 className="mt-3 font-semibold text-primary">{contact.name}</h3><p className="mt-1 text-sm text-secondary">{contact.role}</p><div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-xs"><a href={`tel:${contact.phone}`} className="inline-flex items-center gap-1.5 text-secondary hover:text-brand-strong"><Phone size={13} />{contact.phone}</a><a href={`mailto:${contact.email}`} className="inline-flex items-center gap-1.5 break-all text-secondary hover:text-brand-strong"><Mail size={13} />{contact.email}</a></div></Card>;
 }
 
 function ClinicDirectory() {
@@ -271,14 +276,16 @@ function ClinicDirectory() {
   const filtered = useMemo(() => clinics.filter((clinic) => matches(query, clinic.clinic, clinic.manager, clinic.number, clinic.phone, clinic.email, clinic.zone)), [query]);
   return (
     <div className="space-y-6">
-      <section className="space-y-4"><div><h2 className="text-lg font-semibold text-primary">Clinic directory</h2><p className="mt-1 text-sm text-secondary">Call the clinic directly, or contact the Central Manager if the clinic line doesn’t pick up.</p></div><SearchBox value={query} onChange={setQuery} placeholder="Search clinic, manager, phone, or email…" label="Search clinic contacts" onClear={() => setQuery("")} />
+      <section className="space-y-4"><div><h2 className="text-lg font-semibold text-primary">Clinic directory</h2><p className="mt-1 text-sm text-secondary">Call the clinic line or contact the Clinic Head listed for that location.</p></div><SearchBox value={query} onChange={setQuery} placeholder="Search clinic, head, phone, or email…" label="Search clinic contacts" onClear={() => setQuery("")} />
         {filtered.length ? <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">{filtered.map((clinic) => <ClinicContactCard key={clinic.clinic} clinic={clinic} />)}</div> : <EmptyState title="No clinics match" description="Try another search term." />}
       </section>
-      {!query && <section className="space-y-3"><div><h2 className="text-lg font-semibold text-primary">Escalation chain</h2><p className="mt-1 text-sm leading-6 text-secondary">If Level 1 (clinic / central manager) is unreachable, escalate in order: Zonal Head → City Operations Head → HOD. Phone calls are only for the Clinic Manager (Level 1); escalation from Zonal Head upward should go by email, not a direct call.</p></div><div className="grid gap-3 md:grid-cols-2">{escalationChain.map((contact) => <Card key={contact.email} className="p-5"><span className="rounded-full bg-info-soft px-2.5 py-1 text-[10px] font-semibold text-info">{contact.level}</span><h3 className="mt-3 font-semibold text-primary">{contact.name}</h3><p className="mt-1 text-sm text-secondary">{contact.role}</p><p className="mt-3 text-xs text-muted">Email only — do not call directly.</p><div className="mt-2 flex flex-wrap gap-x-4 gap-y-2 text-xs"><a href={`tel:${contact.phone}`} className="inline-flex items-center gap-1.5 text-secondary hover:text-brand-strong"><Phone size={13} />{contact.phone}</a><a href={`mailto:${contact.email}`} className="inline-flex items-center gap-1.5 break-all text-secondary hover:text-brand-strong"><Mail size={13} />{contact.email}</a></div></Card>)}</div></section>}
+      {!query && <>
+        <section className="space-y-3"><div><h2 className="text-lg font-semibold text-primary">Clinic operations contacts</h2><p className="mt-1 text-sm leading-6 text-secondary">Operations POCs listed in the shared pricing workbook.</p></div><div className="grid gap-3 md:grid-cols-2">{escalationChain.map((contact) => <POCContactCard key={contact.email} contact={contact} />)}</div></section>
+        <section className="space-y-3"><div><h2 className="text-lg font-semibold text-primary">Clinic CX contacts</h2><p className="mt-1 text-sm leading-6 text-secondary">Central calling POCs listed in the shared pricing workbook.</p></div><div className="grid gap-3 md:grid-cols-2">{cxContacts.map((contact) => <POCContactCard key={contact.email} contact={contact} />)}</div></section>
+      </>}
     </div>
   );
 }
-
 function ClinicLocations() {
   const [query, setQuery] = useState("");
   const filtered = useMemo(() => clinics.filter((clinic) => matches(query, clinic.clinic, clinic.address ?? "", clinic.hours)), [query]);
