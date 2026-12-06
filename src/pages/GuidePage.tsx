@@ -328,24 +328,15 @@ function GuidePlaceholderSection({ title, description }: { title: string; descri
 }
 
 function PackageHoldersSection() {
-  const canEmbedPackageHolders = typeof window !== "undefined"
-    && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
-
   return <section className="space-y-4" aria-labelledby="package-holders-title">
     <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
       <div><h2 id="package-holders-title" className="text-lg font-semibold text-primary">Package Holders</h2><p className="mt-1 text-sm text-secondary">Search subscription records by phone number, pet parent, or pet name. Use the clinic and package filters in the lookup.</p></div>
       <a href={packageHoldersUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-[var(--radius-control)] border border-default bg-elevated px-3.5 text-sm font-semibold text-secondary hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"><ArrowUpRight size={15} aria-hidden="true" />Open lookup separately</a>
     </div>
-    {canEmbedPackageHolders ? <div className="overflow-hidden rounded-[var(--radius-lg)] border border-default bg-surface">
+    <div className="overflow-hidden rounded-[var(--radius-lg)] border border-default bg-surface">
       <iframe title="BLR Clinic Subscriptions package holder lookup" src={packageHoldersUrl} loading="lazy" referrerPolicy="no-referrer" className="block h-[min(82vh,1100px)] min-h-[680px] w-full bg-surface max-sm:min-h-[760px]" />
-    </div> : <div className="flex min-h-56 flex-col items-center justify-center gap-3 rounded-[var(--radius-lg)] border border-default bg-surface px-6 py-10 text-center">
-      <div className="max-w-lg">
-        <p className="font-semibold text-primary">Open the package holder lookup</p>
-        <p className="mt-2 text-sm leading-6 text-secondary">Google is blocking this lookup inside the live Bark page. Open it in a separate tab and sign in with your Supertails account if prompted.</p>
-      </div>
-      <a href={packageHoldersUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center justify-center gap-2 rounded-[var(--radius-control)] bg-primary px-4 text-sm font-semibold text-on-primary hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"><ArrowUpRight size={15} aria-hidden="true" />Open lookup</a>
-    </div>}
-    {canEmbedPackageHolders && <p className="text-xs leading-5 text-muted">This lookup is provided by the BLR Clinic Subscriptions script. Search access follows the Google script’s access settings.</p>}
+    </div>
+    <p className="text-xs leading-5 text-muted">This lookup is provided by the BLR Clinic Subscriptions script. If it asks you to sign in or does not load here, open it separately. Search access follows the Google script’s access settings.</p>
   </section>;
 }
 

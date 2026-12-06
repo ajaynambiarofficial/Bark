@@ -39,7 +39,7 @@ export function createApp() {
         // Google Sheets export URLs redirect from docs.google.com to a dynamic
         // googleusercontent.com host before returning the CSV response.
         connectSrc: ["'self'", "https://docs.google.com", "https://*.googleusercontent.com", "https://accounts.google.com/gsi/"],
-        frameSrc: ["'self'", "https://accounts.google.com/gsi/"],
+        frameSrc: ["'self'", "https://accounts.google.com/gsi/", "https://script.google.com", "https://*.googleusercontent.com"],
         imgSrc: ["'self'", "data:", "https://tile.openstreetmap.org"],
         scriptSrc: ["'self'", "https://accounts.google.com/gsi/client"],
         styleSrc: ["'self'", "'unsafe-inline'", "https:"],
