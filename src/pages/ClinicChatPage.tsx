@@ -1,6 +1,7 @@
 import { ArrowLeft, CheckCheck, MessageCircle, Paperclip, Search, Send, Users } from "lucide-react";
 import { useMemo, useState } from "react";
 import { PageHeader } from "../components/ui/PageHeader";
+import { ComingSoonArtwork } from "../components/ui/ComingSoonArtwork";
 
 interface ChatMessage { id: string; author: string; role: string; text: string; time: string; mine?: boolean }
 interface ChatThread { id: string; name: string; type: "Clinic" | "Agents" | "Leadership"; subtitle: string; unread: number; messages: ChatMessage[] }
@@ -78,6 +79,13 @@ export function ClinicChatPage() {
 
   return <div className="space-y-6">
     <PageHeader eyebrow="Pawcare" title="Clinic Chat" description="Message agents, clinic teams, and operations heads in one workspace." />
+    <div className="flex items-center justify-between gap-4 overflow-hidden rounded-2xl border border-amber-200 bg-[#fff7e7] pl-5 sm:pl-7">
+      <div className="py-4">
+        <p className="text-sm font-semibold text-primary">More team chat features are on the way</p>
+        <p className="mt-1 text-xs leading-5 text-secondary">We’re making it easier for agents and clinic teams to stay connected.</p>
+      </div>
+      <ComingSoonArtwork imageClassName="w-24 shrink-0 self-end sm:w-32" className="-mr-1" />
+    </div>
     <div className="overflow-hidden rounded-2xl border border-default bg-surface shadow-[var(--shadow-card)]">
       <div className="flex items-center justify-between gap-4 border-b border-default px-5 py-3.5">
         <div className="flex items-center gap-2 text-sm font-semibold text-primary"><MessageCircle size={17} className="text-brand" /> Agent, clinic, and leadership messages</div>

@@ -5,6 +5,19 @@
   filter: brightness(0) invert(1);
 }
 
+.coming-soon-float {
+  animation: coming-soon-float 3.8s ease-in-out infinite;
+}
+
+@keyframes coming-soon-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .coming-soon-float { animation: none; }
+}
+
 @theme inline {
   --color-app: var(--app-background);
   --color-sidebar: var(--sidebar-background);
