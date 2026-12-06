@@ -42,7 +42,7 @@ function serviceKey(name: string, category: string) {
 
 function syncedMetadata(sheetName: SheetName, metadata: Record<string, unknown>) {
   const fields: Record<SheetName, string[]> = {
-    Grooming: ["sourceCategory", "petSize", "effectiveDate", "notes", "sessions", "priceMrp", "priceNewToPlatform", "priceNewToBusiness", "priceClinicalRepeat"],
+    Grooming: ["sourceCategory", "petSize", "petType", "effectiveDate", "notes", "sessions", "priceMrp", "priceNewToPlatform", "priceNewToBusiness", "priceClinicalRepeat", "packageService", "originalPrice", "pricePerVisit", "savingsPercent", "availability"],
     Consultation: ["sourceCategory", "effectiveDate", "petSize", "sourceService", "priceMrp", "priceNewToPlatform", "priceNewToBusiness", "priceClinicalRepeat", "validity", "clinicAvailability", "petMultiplicity", "url"],
     Vaccinations: ["sourceCategory", "effectiveDate", "petSize", "sessions", "priceMrp", "priceNewToPlatform", "priceNewToBusiness", "priceClinicalRepeat", "validity", "clinicAvailability", "petMultiplicity", "notes"],
     Surgeries: ["sourceService", "petSize", "effectiveDate", "notes", "priceMrp"],
@@ -80,7 +80,8 @@ function parseRow(sheetName: SheetName, raw: string[], index: number): ParsedRow
     : sheetName === "Surgeries" ? "Surgery"
     : sheetName === "Diagnostics (Lab)" ? "Laboratory" : sourceCategory;
   const name = values[map.name] ?? "";
-  const price = amount(values[map.price] ?? "");
+  const isGroomingPackage = sheetName === "Grooming" && skuFrom(values[map.sku]).startsWith("GROOM-PKG-");
+  const price = amount(values[isGroomingPackage ? 8 : map.price] ?? "");
   if (!name || price === null) return null;
   const sku = values[map.sku]?.trim() ?? "";
   if (!sku || sku === "-") return null;
@@ -88,18 +89,38 @@ function parseRow(sheetName: SheetName, raw: string[], index: number): ParsedRow
   const activeValue = map.active >= 0 ? values[map.active] ?? "" : "";
   const active = map.active < 0 || !activeValue ? true : !["false", "no", "0", "inactive"].includes(activeValue.trim().toLowerCase());
   const metadata: Record<string, unknown> = {};
-  if (sheetName === "Grooming") Object.assign(metadata, { sourceCategory, sourceService: name, effectiveDate: values[3] ?? "", sessions: values[4] ?? "", petSize: values[5] ?? "", notes: values[17] ?? "" });
+  if (sheetName === "Grooming") {
+    if (isGroomingPackage) {
+      Object.assign(metadata, {
+        sourceCategory,
+        packageService: name,
+        effectiveDate: values[3] ?? "",
+        sessions: values[4] ?? "",
+        petType: values[5] ?? "",
+        originalPrice: amount(values[7] ?? ""),
+        pricePerVisit: amount(values[9] ?? ""),
+        savingsPercent: Math.round((amount(values[10] ?? "") ?? 0) * 100),
+        availability: /anyday/i.test(sourceCategory) ? "Any day" : "Weekdays",
+      });
+    } else {
+      Object.assign(metadata, { sourceCategory, sourceService: name, effectiveDate: values[3] ?? "", sessions: values[4] ?? "", petSize: values[5] ?? "", notes: values[17] ?? "" });
+    }
+  }
   if (sheetName === "Consultation") Object.assign(metadata, { sourceCategory, effectiveDate: values[3] ?? "", petSize: values[4] ?? "", sourceService: values[1] ?? "", validity: values[12] ?? "", clinicAvailability: values[13] ?? "", petMultiplicity: values[14] ?? "", url: values[16] ?? "" });
   if (sheetName === "Vaccinations") Object.assign(metadata, { sourceCategory, effectiveDate: values[3] ?? "", petSize: values[4] ?? "", validity: values[12] ?? "", clinicAvailability: values[13] ?? "", petMultiplicity: values[14] ?? "", notes: values[16] ?? "" });
   if (sheetName === "Surgeries") Object.assign(metadata, { sourceService: values[2] ?? "", petSize: values[3] ?? "", notes: values[6] ?? "", effectiveDate: values[7] ?? "" });
   if (sheetName === "Diagnostics (Lab)") Object.assign(metadata, { inHouse: values[13] ?? "", sample: values[14] ?? "", volume: values[15] ?? "", validity: values[10] ?? "", clinicAvailability: values[11] ?? "", petMultiplicity: values[12] ?? "", url: values[16] ?? "" });
-  const priceIndexes = sheetName === "Grooming" ? [6, 10, 11, 12] : sheetName === "Consultation" || sheetName === "Vaccinations" ? [5, 9, 10, 11] : sheetName === "Diagnostics (Lab)" ? [3, 7, 8, 9] : null;
+  const priceIndexes = sheetName === "Grooming" && !isGroomingPackage ? [6, 10, 11, 12] : sheetName === "Consultation" || sheetName === "Vaccinations" ? [5, 9, 10, 11] : sheetName === "Diagnostics (Lab)" ? [3, 7, 8, 9] : null;
   if (priceIndexes) {
     const [mrp, n2p, n2b, repeat] = priceIndexes.map((column) => amount(values[column] ?? ""));
     Object.assign(metadata, { priceMrp: mrp, priceNewToPlatform: n2p, priceNewToBusiness: n2b, priceClinicalRepeat: repeat });
   }
   if (sheetName === "Surgeries") metadata.priceMrp = price;
   return { sheetName, sheetRow: index + 2, values, sku, name, category, price, durationMinutes: Number.isFinite(durationRaw) && durationRaw > 0 ? durationRaw : null, active, metadata };
+}
+
+function skuFrom(value: string | undefined) {
+  return value?.trim() ?? "";
 }
 
 function serviceTab(service: typeof services.$inferSelect): SheetName | null {
