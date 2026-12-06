@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
-import { ArrowUpRight, BadgePercent, BookOpen, Check, CircleHelp, ClipboardList, Clock3, Download, Eye, FileText, Mail, Map as MapIcon, MapPin, Package, Phone, Search, Stethoscope, X } from "lucide-react";
+import { ArrowUpRight, BadgePercent, BookOpen, Check, ChevronDown, ChevronRight, CircleHelp, ClipboardList, Clock3, Download, Eye, FileText, Mail, Map as MapIcon, MapPin, Package, Phone, Search, Stethoscope, X } from "lucide-react";
 import { Card } from "../components/ui/Card";
 import guideData from "../features/guide/guide-data.json";
 import { defaultGuideFaqs, type GuideFaq } from "../features/guide/guide-faqs";
@@ -319,12 +319,101 @@ function BrochureSection() {
   </div>;
 }
 
-function GuidePlaceholderSection({ title, description }: { title: string; description: string }) {
-  return <Card className="p-5 sm:p-6">
-    <h2 className="text-lg font-semibold text-primary">{title}</h2>
-    <p className="mt-1 text-sm text-secondary">{description}</p>
-    <p className="mt-5 rounded-[var(--radius-md)] border border-dashed border-default bg-subtle/50 p-5 text-center text-sm text-muted">Content will be added here.</p>
-  </Card>;
+interface SopItem { id: string; title: string; category: string }
+interface SopBranch { id: string; title: string; items: SopItem[] }
+
+const sopBranches: SopBranch[] = [
+  { id: "clinic-operations", title: "Clinic Operations", items: [
+    { id: "patient-check-in", title: "Patient check-in", category: "Front desk" },
+    { id: "appointment-flow", title: "Appointment flow", category: "Front desk" },
+    { id: "clinic-opening", title: "Opening and closing", category: "Daily operations" },
+  ] },
+  { id: "patient-care", title: "Patient Care", items: [
+    { id: "consultation", title: "Consultation workflow", category: "Consultation" },
+    { id: "vaccination", title: "Vaccination visit", category: "Preventive care" },
+  ] },
+  { id: "diagnostics", title: "Diagnostics", items: [
+    { id: "sample-collection", title: "Sample collection", category: "Laboratory" },
+    { id: "report-followup", title: "Report follow-up", category: "Laboratory" },
+  ] },
+  { id: "pharmacy", title: "Pharmacy & Billing", items: [
+    { id: "medicine-dispensing", title: "Medicine dispensing", category: "Pharmacy" },
+    { id: "billing-close", title: "Billing and day close", category: "Billing" },
+  ] },
+  { id: "escalations", title: "Emergencies & Escalations", items: [
+    { id: "urgent-triage", title: "Urgent case triage", category: "Escalations" },
+    { id: "incident-report", title: "Incident reporting", category: "Escalations" },
+  ] },
+];
+const allSopItems = sopBranches.flatMap((branch) => branch.items);
+
+function SopSection() {
+  const [query, setQuery] = useState("");
+  const [expanded, setExpanded] = useState<string[]>(["clinic-operations"]);
+  const [selectedId, setSelectedId] = useState("patient-check-in");
+  const normalizedQuery = query.trim().toLowerCase();
+  const branches = sopBranches.map((branch) => ({
+    ...branch,
+    items: normalizedQuery && !branch.title.toLowerCase().includes(normalizedQuery)
+      ? branch.items.filter((item) => `${item.title} ${item.category}`.toLowerCase().includes(normalizedQuery))
+      : branch.items,
+  })).filter((branch) => !normalizedQuery || branch.title.toLowerCase().includes(normalizedQuery) || branch.items.length > 0);
+  const selected = allSopItems.find((item) => item.id === selectedId) ?? allSopItems[0]!;
+
+  const toggleBranch = (id: string) => setExpanded((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
+
+  return <section className="space-y-4" aria-labelledby="sop-library-title">
+    <div><h2 id="sop-library-title" className="text-lg font-semibold text-primary">S.O.P Library</h2><p className="mt-1 text-sm text-secondary">Browse procedures by clinic workflow. This is a layout preview with sample sections and placeholder copy.</p></div>
+    <div className="grid gap-4 lg:grid-cols-[300px_minmax(0,1fr)]">
+      <Card className="overflow-hidden p-0">
+        <div className="border-b border-default p-4">
+          <p className="text-xs font-semibold uppercase tracking-[0.08em] text-brand">S.O.P index</p>
+          <p className="mt-1 text-sm text-secondary">Choose a branch to browse its procedures.</p>
+          <div className="mt-3"><SearchBox value={query} onChange={setQuery} placeholder="Search procedures…" label="Search SOPs" onClear={() => setQuery("")} /></div>
+        </div>
+        <nav aria-label="S.O.P branches" className="max-h-[560px] space-y-1 overflow-y-auto p-2">
+          {branches.length ? branches.map((branch) => {
+            const isExpanded = expanded.includes(branch.id) || Boolean(normalizedQuery);
+            return <div key={branch.id}>
+              <button type="button" aria-expanded={isExpanded} onClick={() => toggleBranch(branch.id)} className="flex min-h-10 w-full items-center gap-2 rounded-[var(--radius-control)] px-2.5 text-left text-sm font-semibold text-primary hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
+                {isExpanded ? <ChevronDown size={15} className="shrink-0 text-muted" aria-hidden="true" /> : <ChevronRight size={15} className="shrink-0 text-muted" aria-hidden="true" />}
+                <ClipboardList size={15} className="shrink-0 text-brand" aria-hidden="true" />
+                <span className="min-w-0 flex-1 truncate">{branch.title}</span>
+                <span className="text-xs font-medium text-muted">{branch.items.length}</span>
+              </button>
+              {isExpanded && <div className="ml-[19px] border-l border-default py-1 pl-2">
+                {branch.items.map((item) => <button key={item.id} type="button" aria-current={selectedId === item.id ? "page" : undefined} onClick={() => setSelectedId(item.id)} className={`flex min-h-9 w-full items-center gap-2 rounded-[var(--radius-control)] px-2.5 text-left text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${selectedId === item.id ? "bg-active font-semibold text-brand-strong" : "text-secondary hover:bg-hover hover:text-primary"}`}><FileText size={14} className="shrink-0" aria-hidden="true" /><span className="truncate">{item.title}</span></button>)}
+              </div>}
+            </div>;
+          }) : <p className="px-3 py-8 text-center text-sm text-muted">No branches match “{query}”.</p>}
+        </nav>
+      </Card>
+
+      <Card className="min-h-[440px] overflow-hidden p-0">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-default bg-subtle/40 px-5 py-4 sm:px-6">
+          <div className="flex min-w-0 items-center gap-2 text-xs text-muted"><span>S.O.P Library</span><ChevronRight size={13} aria-hidden="true" /><span className="truncate">{selected.category}</span></div>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-warning-soft px-2.5 py-1 text-[11px] font-semibold text-warning"><Clock3 size={13} aria-hidden="true" />Placeholder</span>
+        </div>
+        <article className="p-5 sm:p-7">
+          <p className="text-xs font-semibold uppercase tracking-[0.08em] text-brand">Sample procedure</p>
+          <h3 className="mt-2 text-xl font-semibold tracking-tight text-primary">{selected.title}</h3>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-secondary">This preview shows how an approved SOP could be presented. Replace the sample copy below with the clinic’s confirmed instructions.</p>
+          <div className="mt-6 grid gap-3 sm:grid-cols-2">
+            <div className="rounded-[var(--radius-md)] border border-default bg-elevated p-3.5"><p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Owner</p><p className="mt-1 text-sm font-medium text-primary">To be assigned</p></div>
+            <div className="rounded-[var(--radius-md)] border border-default bg-elevated p-3.5"><p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Last reviewed</p><p className="mt-1 text-sm font-medium text-primary">Not set</p></div>
+          </div>
+          <div className="mt-6 rounded-[var(--radius-md)] border border-info/20 bg-info-soft/40 p-4"><h4 className="text-sm font-semibold text-primary">Purpose</h4><p className="mt-1.5 text-sm leading-6 text-secondary">Add a short explanation of when this procedure applies and the outcome it should achieve.</p></div>
+          <section className="mt-6" aria-labelledby="sop-steps-title">
+            <h4 id="sop-steps-title" className="text-sm font-semibold text-primary">Procedure</h4>
+            <ol className="mt-3 space-y-3">
+              {["Add the first approved step here.", "Describe the next action, including the responsible role or timing.", "Add the final check or handoff before this procedure is complete."].map((step, index) => <li key={step} className="flex gap-3 rounded-[var(--radius-md)] border border-default bg-surface p-3.5"><span className="grid size-6 shrink-0 place-items-center rounded-full bg-brand-soft text-xs font-semibold text-brand-strong">{index + 1}</span><p className="pt-0.5 text-sm leading-5 text-secondary">{step}</p></li>)}
+            </ol>
+          </section>
+          <p className="mt-6 border-t border-default pt-4 text-xs text-muted">Placeholder content only — no operational guidance is being published yet.</p>
+        </article>
+      </Card>
+    </div>
+  </section>;
 }
 
 function PackageHoldersSection() {
@@ -337,6 +426,96 @@ function PackageHoldersSection() {
       <iframe title="BLR Clinic Subscriptions package holder lookup" src={packageHoldersUrl} loading="lazy" referrerPolicy="no-referrer" className="block h-[min(82vh,1100px)] min-h-[680px] w-full bg-surface max-sm:min-h-[760px]" />
     </div>
     <p className="text-xs leading-5 text-muted">This lookup is provided by the BLR Clinic Subscriptions script. If it asks you to sign in or does not load here, open it separately. Search access follows the Google script’s access settings.</p>
+  </section>;
+}
+
+interface GuideOfferClinic { id: string; name: string }
+interface GuideOffer {
+  id: string;
+  code: string;
+  name: string;
+  description: string;
+  discountType: "percent" | "amount";
+  discountValue: number | string;
+  minimumSubtotal: number | string;
+  clinicId: string | null;
+  startsAt: string | null;
+  endsAt: string | null;
+  appliesTo: string;
+  clinicNames: string[];
+}
+
+async function loadGuideOffers(): Promise<GuideOffer[]> {
+  const clinicsResponse = await fetch(`${apiBase}/catalog/clinics`, { credentials: "include" });
+  const clinicsBody = await clinicsResponse.json().catch(() => null) as ApiEnvelope<GuideOfferClinic[]> | null;
+  if (!clinicsResponse.ok) throw new Error(clinicsBody?.error?.message ?? "Offers could not be loaded.");
+  const clinics = clinicsBody?.data ?? [];
+  const grouped = new Map<string, { offer: Omit<GuideOffer, "clinicNames">; clinicNames: Set<string>; allClinics: boolean }>();
+
+  await Promise.all(clinics.map(async (clinic) => {
+    const response = await fetch(`${apiBase}/catalog/offers?clinicId=${encodeURIComponent(clinic.id)}`, { credentials: "include" });
+    const body = await response.json().catch(() => null) as ApiEnvelope<Array<Omit<GuideOffer, "clinicNames">>> | null;
+    if (!response.ok) throw new Error(body?.error?.message ?? `Offers for ${clinic.name} could not be loaded.`);
+    for (const offer of body?.data ?? []) {
+      const current = grouped.get(offer.id) ?? { offer, clinicNames: new Set<string>(), allClinics: false };
+      if (offer.clinicId) current.clinicNames.add(clinic.name);
+      else current.allClinics = true;
+      grouped.set(offer.id, current);
+    }
+  }));
+
+  return [...grouped.values()].map(({ offer, clinicNames, allClinics }) => ({
+    ...offer,
+    clinicNames: allClinics ? ["All clinics"] : [...clinicNames].sort((a, b) => a.localeCompare(b)),
+  })).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+function formatOfferDate(value: string | null) {
+  if (!value) return "No end date";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "Date not set" : new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric" }).format(date);
+}
+
+function DiscountsSection() {
+  const [offers, setOffers] = useState<GuideOffer[]>([]);
+  const [query, setQuery] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [retry, setRetry] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setError("");
+    void loadGuideOffers().then((rows) => {
+      if (active) setOffers(rows);
+    }).catch((reason: unknown) => {
+      if (active) setError(reason instanceof Error ? reason.message : "Offers could not be loaded.");
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => { active = false; };
+  }, [retry]);
+
+  const normalizedQuery = query.trim().toLowerCase();
+  const visibleOffers = offers.filter((offer) => !normalizedQuery || `${offer.name} ${offer.code} ${offer.description} ${offer.appliesTo} ${offer.clinicNames.join(" ")}`.toLowerCase().includes(normalizedQuery));
+  const amount = (value: number | string) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 }).format(Number(value) || 0);
+  const discountLabel = (offer: GuideOffer) => offer.discountType === "percent" ? `${Number(offer.discountValue)}% off` : `${amount(offer.discountValue)} off`;
+  const scopeLabel = (scope: string) => scope === "all" ? "All services" : scope.charAt(0).toUpperCase() + scope.slice(1);
+
+  return <section className="space-y-4" aria-labelledby="guide-discounts-title">
+    <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+      <div><h2 id="guide-discounts-title" className="text-lg font-semibold text-primary">Current offers</h2><p className="mt-1 text-sm text-secondary">Active, date-valid offers from the Bark catalog, grouped across clinics you can access.</p></div>
+      <p className="text-xs font-medium text-muted" aria-live="polite">{loading ? "Loading offers…" : `${visibleOffers.length} offer${visibleOffers.length === 1 ? "" : "s"}`}</p>
+    </div>
+    <SearchBox value={query} onChange={setQuery} placeholder="Search offers, codes, or clinics…" label="Search offers" onClear={() => setQuery("")} />
+    {loading ? <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3" aria-label="Loading offers">{[0, 1, 2].map((item) => <Card key={item} className="h-44 animate-pulse bg-subtle/60" />)}</div>
+      : error ? <Card className="flex flex-col items-center gap-3 p-8 text-center"><p className="text-sm text-secondary">{error}</p><button type="button" onClick={() => setRetry((value) => value + 1)} className="inline-flex min-h-9 items-center rounded-[var(--radius-control)] border border-default bg-elevated px-3.5 text-xs font-semibold text-secondary hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">Try again</button></Card>
+        : visibleOffers.length ? <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{visibleOffers.map((offer) => <Card key={offer.id} className="flex h-full flex-col overflow-hidden border border-default border-t-2 border-t-brand p-0 transition-shadow hover:shadow-[var(--shadow-card)]">
+          <div className="flex items-start justify-between gap-3 p-4 pb-3"><div className="min-w-0"><p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-muted">Offer</p><h3 className="mt-1 truncate text-base font-semibold text-primary" title={offer.name}>{offer.name}</h3></div><span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-success-soft px-2.5 py-1 text-xs font-bold text-success"><BadgePercent size={14} aria-hidden="true" />{discountLabel(offer)}</span></div>
+          <div className="flex-1 px-4"><p className="line-clamp-2 min-h-10 text-sm leading-5 text-secondary">{offer.description || "No description provided."}</p><div className="mt-3 inline-flex rounded-md border border-default bg-subtle px-2.5 py-1 font-mono text-xs font-semibold text-primary">{offer.code}</div></div>
+          <dl className="mt-4 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-default bg-subtle/40 px-4 py-3 text-xs"><div><dt className="text-muted">Applies to</dt><dd className="mt-0.5 font-medium text-primary">{scopeLabel(offer.appliesTo)}</dd></div><div><dt className="text-muted">Minimum spend</dt><dd className="mt-0.5 font-medium text-primary">{Number(offer.minimumSubtotal) > 0 ? amount(offer.minimumSubtotal) : "No minimum"}</dd></div><div className="col-span-2"><dt className="text-muted">Clinics</dt><dd className="mt-0.5 line-clamp-1 font-medium text-primary" title={offer.clinicNames.join(", ")}>{offer.clinicNames.join(", ") || "No clinics available"}</dd></div><div className="col-span-2 flex items-center gap-1.5 text-muted"><Clock3 size={13} aria-hidden="true" /><dt>Valid through</dt><dd>{formatOfferDate(offer.endsAt)}</dd></div></dl>
+        </Card>)}</div> : <Card className="p-8 text-center"><p className="font-semibold text-primary">{normalizedQuery ? "No offers match your search" : "No active offers configured"}</p><p className="mt-1 text-sm text-secondary">{normalizedQuery ? "Try a different offer name, code, or clinic." : "Configured active offers will appear here when they are available to your clinics."}</p></Card>}
   </section>;
 }
 
@@ -390,11 +569,11 @@ export function GuidePage() {
         {tab === "contacts" && <ClinicDirectory />}
         {tab === "locations" && <ClinicLocations />}
         {tab === "map" && <Suspense fallback={<Card className="p-8 text-center text-sm text-secondary">Loading the clinic map…</Card>}><ClinicMap /></Suspense>}
-        {tab === "discounts" && <div aria-label="Discounts content" />}
+        {tab === "discounts" && <DiscountsSection />}
         {tab === "brochures" && <BrochureSection />}
         {tab === "package-holders" && <PackageHoldersSection />}
         {tab === "faq" && <FaqSection />}
-        {tab === "sops" && <GuidePlaceholderSection title="S.O.Ps" description="Standard operating procedures for clinic teams." />}
+        {tab === "sops" && <SopSection />}
       </section>
     </div>
   );

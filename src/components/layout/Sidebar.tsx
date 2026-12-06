@@ -4,6 +4,7 @@ import { BarkLogo } from "../brand/BarkLogo";
 import { SidebarItem } from "./SidebarItem";
 import type { Employee } from "../../types/auth";
 import { Avatar } from "../ui/Avatar";
+import { profileAvatarUrl } from "../../auth/avatar";
 import { canSendTeamEmail } from "../../auth/teamEmailAccess";
 import { useModuleVisibility } from "../../modules/ModuleVisibilityContext";
 import { canViewAgentStats } from "../../auth/agentStatsAccess";
@@ -114,7 +115,7 @@ export function Sidebar({
 
       <div className="border-t border-default p-3">
         <div className={`flex items-center rounded-[var(--radius-control)] ${collapsed ? "justify-center" : "gap-3 px-2 py-2"}`}>
-          <Avatar name={employee.displayName} size="sm" />
+          <Avatar name={employee.displayName} size="sm" src={employee.avatarUrl ?? profileAvatarUrl(employee.id)} />
           {!collapsed && (
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold text-primary">{employee.displayName}</p>

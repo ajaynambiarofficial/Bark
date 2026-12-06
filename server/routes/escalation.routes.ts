@@ -6,6 +6,7 @@ import { assignmentRules, clinics, escalationActivity, escalationComments, escal
 import { escalationStatuses, canTransitionEscalation, requiredPermissionForTier, type EscalationStatus } from "../domain/escalation-policy.js";
 import { requirePermission } from "../middleware/auth.js";
 import { ApiError } from "../lib/errors.js";
+import { ESCALATION_ATTACHMENT_TYPES, MAX_ATTACHMENT_BYTES, safeAttachmentName, validateAttachmentBytes } from "../lib/attachment-utils.js";
 import { parseBody, parseQuery } from "../lib/validation.js";
 import { appendAudit } from "../services/audit.service.js";
 import { sendEscalationUpdateEmail } from "../services/escalation-email.service.js";
@@ -19,16 +20,14 @@ const ownerUsers = aliasedTable(users, "escalation_owner");
 const reporterRoles = aliasedTable(roles, "escalation_reporter_role");
 const ownerRoles = aliasedTable(roles, "escalation_owner_role");
 const uuid = z.string().uuid();
-const attachmentMaxBytes = 8 * 1024 * 1024;
-const attachmentTypes = new Set(["image/png", "image/jpeg", "image/webp", "application/pdf", "text/plain"]);
-const rawAttachmentBody = raw({ type: () => true, limit: attachmentMaxBytes });
+const rawAttachmentBody = raw({ type: () => true, limit: MAX_ATTACHMENT_BYTES });
 const categories = ["pawcare", "nugget", "ameyo", "ticket", "clinicsales", "clinicops"] as const;
 const listSchema = z.object({ search: z.string().trim().max(120).optional(), status: z.enum(escalationStatuses).optional(), category: z.enum(categories).optional(), tier: z.coerce.number().int().min(1).max(3).optional(), clinicId: uuid.optional(), from: z.coerce.date().optional(), to: z.coerce.date().optional(), limit: z.coerce.number().int().min(1).max(100).default(30), offset: z.coerce.number().int().min(0).default(0) });
 const createSchema = z.object({
   issueType: z.enum(["standard", "escalation"]), referenceType: z.enum(["customer", "internal"]), title: z.string().trim().min(3).max(220), description: z.string().trim().min(10).max(10_000), category: z.enum(categories),
   issueSubtype: z.string().trim().min(2).max(180), customIssue: z.string().trim().max(1000).optional(), module: z.string().trim().max(100).optional(), channel: z.string().trim().max(100).optional(), service: z.string().trim().max(160).optional(),
   linkedTicketId: z.string().trim().max(80).optional(), customerPhone: z.string().trim().regex(/^\d{10}$/).optional(), appointmentId: z.string().trim().max(80).optional(), clinicId: uuid.optional(),
-  attachments: z.array(z.object({ id: uuid, name: z.string().trim().min(1).max(255), size: z.number().int().min(1).max(attachmentMaxBytes), type: z.string().trim().min(1).max(128) })).max(10).default([]),
+  attachments: z.array(z.object({ id: uuid, name: z.string().trim().min(1).max(255), size: z.number().int().min(1).max(MAX_ATTACHMENT_BYTES), type: z.enum(["image/png", "image/jpeg", "image/webp", "application/pdf", "text/plain"]) })).max(10).default([]),
 }).superRefine((input, context) => {
   if (input.category === "clinicsales" && input.issueSubtype === "Others" && !input.customIssue?.trim()) {
     context.addIssue({ code: "custom", path: ["customIssue"], message: "Describe the issue that is not listed." });
@@ -45,30 +44,6 @@ function reference() {
 
 function maskPhone(phone?: string) {
   return phone ? `${phone.slice(0, 2)}••••••${phone.slice(-2)}` : null;
-}
-
-function safeAttachmentName(value: string | undefined) {
-  if (!value || value.length > 1024) throw new ApiError(400, "ATTACHMENT_NAME_INVALID", "The attachment filename is invalid.");
-  let decoded: string;
-  try { decoded = decodeURIComponent(value); } catch { throw new ApiError(400, "ATTACHMENT_NAME_INVALID", "The attachment filename is invalid."); }
-  const name = decoded.replace(/[\\/\u0000-\u001f\u007f]/g, "_").trim();
-  if (!name || name.length > 255) throw new ApiError(400, "ATTACHMENT_NAME_INVALID", "The attachment filename is invalid.");
-  return name;
-}
-
-function validateAttachmentBytes(content: Buffer, type: string) {
-  if (!content.length || content.length > attachmentMaxBytes) throw new ApiError(413, "ATTACHMENT_SIZE_INVALID", "Attachments must be between 1 byte and 8 MB.");
-  let validText = false;
-  if (type === "text/plain" && !content.includes(0)) {
-    try { new TextDecoder("utf-8", { fatal: true }).decode(content); validText = true; } catch { validText = false; }
-  }
-  const valid = type === "image/png" ? content.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
-    : type === "image/jpeg" ? content.length >= 3 && content[0] === 0xff && content[1] === 0xd8 && content[2] === 0xff
-      : type === "image/webp" ? content.length >= 12 && content.toString("ascii", 0, 4) === "RIFF" && content.toString("ascii", 8, 12) === "WEBP"
-        : type === "application/pdf" ? content.subarray(0, 5).toString("ascii") === "%PDF-"
-          : type === "text/plain" ? validText
-            : false;
-  if (!valid) throw new ApiError(400, "ATTACHMENT_CONTENT_INVALID", "The file content does not match its supported file type.");
 }
 
 function hasAccess(actor: AuthPrincipal, record: { reporterId: string; ownerId: string; clinicId: string | null; originatingDepartment: string; responsibleDepartment: string }) {
@@ -166,9 +141,8 @@ router.post("/:id/attachments/:attachmentId", requirePermission("escalations:cre
   }
   const metadata = record.attachmentMetadata.find((item) => item.id === attachmentId);
   const mimeType = (request.header("content-type") ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
-  if (!attachmentTypes.has(mimeType)) throw new ApiError(400, "ATTACHMENT_TYPE_UNSUPPORTED", "Choose a PNG, JPEG, WEBP, PDF, or plain text file.");
   const content = Buffer.isBuffer(request.body) ? request.body : Buffer.alloc(0);
-  validateAttachmentBytes(content, mimeType);
+  validateAttachmentBytes(content, mimeType, ESCALATION_ATTACHMENT_TYPES);
   const name = safeAttachmentName(request.header("x-file-name"));
   if (metadata?.driveFileId) return response.json({ data: metadata });
   if (metadata && (name !== metadata.name || content.length !== metadata.size || mimeType !== metadata.type)) {
@@ -176,12 +150,21 @@ router.post("/:id/attachments/:attachmentId", requirePermission("escalations:cre
   }
   if (!metadata && record.attachmentMetadata.length >= 10) throw new ApiError(400, "ATTACHMENT_LIMIT_REACHED", "An issue can have up to 10 attachments.");
 
-  const driveFile = await uploadDriveAttachment({ id: attachmentId, name, mimeType, content });
+  const drive = await mailboxStatus();
+  if (!drive.driveConfigured) throw new ApiError(503, "DRIVE_NOT_CONFIGURED", "Google Drive storage is not configured. Contact a Bark administrator.");
+  if (!drive.driveAuthorized) throw new ApiError(503, "DRIVE_NOT_CONNECTED", "The shared Google account has not granted Bark Drive access. An administrator must reconnect Google from Team Email.");
+  let driveFile;
+  try {
+    driveFile = await uploadDriveAttachment({ id: attachmentId, name, mimeType, content });
+  } catch (cause) {
+    const detail = cause instanceof Error ? cause.message.slice(0, 240) : "Unknown Google Drive error.";
+    throw new ApiError(502, "DRIVE_UPLOAD_FAILED", `Google Drive could not save this attachment: ${detail}`);
+  }
   const updatedMetadata = { ...(metadata ?? { id: attachmentId, name, size: content.length, type: mimeType }), driveFileId: driveFile.id };
   try {
     await db.transaction(async (transaction) => {
       await transaction.update(escalations).set({
-        attachmentMetadata: sql`CASE WHEN EXISTS (SELECT 1 FROM jsonb_array_elements(${escalations.attachmentMetadata}) AS attachment(value) WHERE attachment.value->>'id' = ${attachmentId}) THEN (SELECT jsonb_agg(CASE WHEN attachment.value->>'id' = ${attachmentId} THEN attachment.value || jsonb_build_object('driveFileId', ${driveFile.id}) ELSE attachment.value END) FROM jsonb_array_elements(${escalations.attachmentMetadata}) AS attachment(value)) ELSE ${JSON.stringify([updatedMetadata])}::jsonb END`,
+        attachmentMetadata: sql`CASE WHEN EXISTS (SELECT 1 FROM jsonb_array_elements(${escalations.attachmentMetadata}) AS attachment(value) WHERE attachment.value->>'id' = ${attachmentId}) THEN (SELECT jsonb_agg(CASE WHEN attachment.value->>'id' = ${attachmentId} THEN attachment.value || jsonb_build_object('driveFileId', ${driveFile.id}) ELSE attachment.value END) FROM jsonb_array_elements(${escalations.attachmentMetadata}) AS attachment(value)) ELSE ${escalations.attachmentMetadata} || ${JSON.stringify([updatedMetadata])}::jsonb END`,
         updatedAt: new Date(),
       }).where(eq(escalations.id, id));
       await appendAudit(transaction, { actor, action: "escalation.attachment_uploaded", entityType: "escalation", entityId: id, newValue: { attachmentId, name, size: content.length, type: mimeType }, requestId: request.requestId, ipAddress: request.ip });

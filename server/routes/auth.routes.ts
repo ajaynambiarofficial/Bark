@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { Router } from "express";
+import { raw, Router } from "express";
 import { and, count, eq, gt, isNull, sql } from "drizzle-orm";
 import { OAuth2Client } from "google-auth-library";
 import { z } from "zod";
@@ -10,8 +10,11 @@ import { hashPassword, verifyPassword } from "../auth/password.js";
 import { employeeResponse, hashSessionToken, loadPrincipalByToken } from "../auth/session.js";
 import { requireAuth } from "../middleware/auth.js";
 import { ApiError } from "../lib/errors.js";
+import { MAX_ATTACHMENT_BYTES, PHOTO_TYPES, safeAttachmentName, validateAttachmentBytes } from "../lib/attachment-utils.js";
 import { parseBody } from "../lib/validation.js";
 import { appendAudit } from "../services/audit.service.js";
+import { deleteDriveAttachment, downloadDriveAttachment, uploadDriveAttachment } from "../services/google-drive.service.js";
+import { mailboxStatus } from "../services/gmail-api.service.js";
 import { sendPasswordResetEmail } from "../services/password-reset-email.service.js";
 import { logger } from "../lib/logger.js";
 
@@ -24,8 +27,8 @@ const profileSchema = z.object({
   displayName: z.string().trim().min(2).max(160),
   contactPhone: z.string().trim().max(40).nullable(),
   profileBio: z.string().trim().max(500).nullable(),
-  avatarData: z.string().max(1_500_000).regex(/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/).nullable(),
 });
+const rawAvatarBody = raw({ type: () => true, limit: MAX_ATTACHMENT_BYTES });
 const cookieOptions = { httpOnly: true, secure: env.APP_ORIGIN.startsWith("https://"), sameSite: "lax" as const, path: "/", maxAge: env.SESSION_TTL_HOURS * 60 * 60 * 1000 };
 const googleAuthClient = new OAuth2Client();
 
@@ -167,37 +170,123 @@ router.get("/session", requireAuth, (request, response) => {
   response.json({ data: { employee: employeeResponse(request.auth!), sessionId: request.auth!.sessionId } });
 });
 
+function sendAvatar(response: import("express").Response, content: Buffer, mimeType: string) {
+  response.setHeader("content-type", mimeType);
+  response.setHeader("content-length", content.length);
+  response.setHeader("content-disposition", "inline");
+  response.setHeader("cache-control", "private, no-store");
+  response.setHeader("x-content-type-options", "nosniff");
+  response.send(content);
+}
+
+async function serveUserAvatar(userId: string, response: import("express").Response) {
+  const [profile] = await db.select({ avatarData: users.avatarData, avatarDriveFileId: users.avatarDriveFileId })
+    .from(users).where(and(eq(users.id, userId), eq(users.accountStatus, "active"))).limit(1);
+  if (!profile) throw new ApiError(404, "PROFILE_NOT_FOUND", "The profile could not be found.");
+  if (profile.avatarDriveFileId) {
+    const file = await downloadDriveAttachment(profile.avatarDriveFileId);
+    validateAttachmentBytes(file.content, file.mimeType, PHOTO_TYPES);
+    return sendAvatar(response, file.content, file.mimeType);
+  }
+
+  const match = profile.avatarData ? /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/]+=*)$/.exec(profile.avatarData) : null;
+  if (!match) return response.sendStatus(404);
+  const mimeType = `image/${match[1]}`;
+  const content = Buffer.from(match[2]!, "base64");
+  validateAttachmentBytes(content, mimeType, PHOTO_TYPES);
+
+  // Existing database avatars migrate to Drive the next time they are viewed while Drive is connected.
+  const drive = await mailboxStatus();
+  if (drive.driveConfigured && drive.driveAuthorized) {
+    try {
+      const file = await uploadDriveAttachment({ id: `profile-legacy-${userId}`, name: `profile-${userId}.${match[1]}`, mimeType, content });
+      await db.update(users).set({ avatarDriveFileId: file.id, avatarData: null, updatedAt: new Date() }).where(eq(users.id, userId));
+      const stored = await downloadDriveAttachment(file.id);
+      validateAttachmentBytes(stored.content, stored.mimeType, PHOTO_TYPES);
+      return sendAvatar(response, stored.content, stored.mimeType);
+    } catch (cause) {
+      logger.warn({ error: cause instanceof Error ? cause.message : String(cause), userId }, "Could not migrate the legacy profile photo to Google Drive");
+    }
+  }
+  return sendAvatar(response, content, mimeType);
+}
+
 router.get("/profile", requireAuth, async (request, response) => {
   const actor = request.auth!;
-  const [profile] = await db.select({ id: users.id, displayName: users.displayName, email: users.email, department: users.department, assignment: users.assignment, contactPhone: users.contactPhone, profileBio: users.profileBio, avatarData: users.avatarData })
+  const [profile] = await db.select({ id: users.id, displayName: users.displayName, email: users.email, department: users.department, assignment: users.assignment, contactPhone: users.contactPhone, profileBio: users.profileBio, avatarDriveFileId: users.avatarDriveFileId, avatarData: users.avatarData })
     .from(users).where(eq(users.id, actor.userId)).limit(1);
   if (!profile) throw new ApiError(404, "PROFILE_NOT_FOUND", "The profile could not be found.");
-  response.json({ data: profile });
+  const { avatarDriveFileId, avatarData, ...publicProfile } = profile;
+  response.json({ data: { ...publicProfile, hasAvatar: Boolean(avatarDriveFileId || avatarData) } });
 });
 
-router.get("/profile/avatar", requireAuth, async (request, response) => {
-  const [profile] = await db.select({ avatarData: users.avatarData }).from(users).where(eq(users.id, request.auth!.userId)).limit(1);
-  if (!profile?.avatarData) return response.sendStatus(404);
-  const match = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/]+=*)$/.exec(profile.avatarData);
-  if (!match) return response.sendStatus(404);
-  response.setHeader("content-type", `image/${match[1]}`);
-  response.setHeader("cache-control", "private, no-store");
-  response.send(Buffer.from(match[2]!, "base64"));
+router.get("/profile/avatar", requireAuth, async (request, response) => serveUserAvatar(request.auth!.userId, response));
+router.get("/profile/avatar/:userId", requireAuth, async (request, response) => {
+  const userId = z.string().uuid().parse(request.params.userId);
+  await serveUserAvatar(userId, response);
+});
+
+router.post("/profile/avatar", requireAuth, rawAvatarBody, async (request, response) => {
+  const actor = request.auth!;
+  const content = Buffer.isBuffer(request.body) ? request.body : Buffer.alloc(0);
+  const mimeType = (request.header("content-type") ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
+  validateAttachmentBytes(content, mimeType, PHOTO_TYPES);
+  const name = safeAttachmentName(request.header("x-file-name"));
+  const drive = await mailboxStatus();
+  if (!drive.driveConfigured) throw new ApiError(503, "DRIVE_NOT_CONFIGURED", "Google Drive storage is not configured. Contact a Bark administrator.");
+  if (!drive.driveAuthorized) throw new ApiError(503, "DRIVE_NOT_CONNECTED", "The shared Google account has not granted Bark Drive access. An administrator must reconnect Google from Team Email.");
+
+  const [current] = await db.select({ avatarDriveFileId: users.avatarDriveFileId }).from(users).where(eq(users.id, actor.userId)).limit(1);
+  if (!current) throw new ApiError(404, "PROFILE_NOT_FOUND", "The profile could not be found.");
+  let storedFile: Awaited<ReturnType<typeof uploadDriveAttachment>>;
+  try {
+    storedFile = await uploadDriveAttachment({ id: `profile-${actor.userId}-${randomBytes(8).toString("hex")}`, name, mimeType, content });
+  } catch (cause) {
+    const reason = cause instanceof Error ? cause.message.slice(0, 240) : "Unknown Google Drive error.";
+    throw new ApiError(502, "DRIVE_UPLOAD_FAILED", `Google Drive could not save your profile photo: ${reason}`);
+  }
+  try {
+    await db.transaction(async (transaction) => {
+      await transaction.update(users).set({ avatarDriveFileId: storedFile.id, avatarData: null, updatedAt: new Date() }).where(eq(users.id, actor.userId));
+      await appendAudit(transaction, { actor, action: "profile.avatar_uploaded", entityType: "user", entityId: actor.userId, previousValue: { hasAvatar: Boolean(current.avatarDriveFileId) }, newValue: { hasAvatar: true, type: mimeType, size: content.length }, requestId: request.requestId, ipAddress: request.ip });
+    });
+  } catch (cause) {
+    try { await deleteDriveAttachment(storedFile.id); } catch { /* Keep the database error and best-effort cleanup of the uploaded file. */ }
+    throw cause;
+  }
+  if (current.avatarDriveFileId && current.avatarDriveFileId !== storedFile.id) {
+    try { await deleteDriveAttachment(current.avatarDriveFileId); } catch (cause) { logger.warn({ error: cause instanceof Error ? cause.message : String(cause), userId: actor.userId }, "Could not delete the replaced profile photo from Google Drive"); }
+  }
+  response.status(201).json({ data: { hasAvatar: true } });
+});
+
+router.delete("/profile/avatar", requireAuth, async (request, response) => {
+  const actor = request.auth!;
+  const [current] = await db.select({ avatarDriveFileId: users.avatarDriveFileId, avatarData: users.avatarData }).from(users).where(eq(users.id, actor.userId)).limit(1);
+  if (!current) throw new ApiError(404, "PROFILE_NOT_FOUND", "The profile could not be found.");
+  await db.transaction(async (transaction) => {
+    await transaction.update(users).set({ avatarDriveFileId: null, avatarData: null, updatedAt: new Date() }).where(eq(users.id, actor.userId));
+    await appendAudit(transaction, { actor, action: "profile.avatar_removed", entityType: "user", entityId: actor.userId, previousValue: { hasAvatar: Boolean(current.avatarDriveFileId || current.avatarData) }, newValue: { hasAvatar: false }, requestId: request.requestId, ipAddress: request.ip });
+  });
+  if (current.avatarDriveFileId) {
+    try { await deleteDriveAttachment(current.avatarDriveFileId); } catch (cause) { logger.warn({ error: cause instanceof Error ? cause.message : String(cause), userId: actor.userId }, "Could not delete the removed profile photo from Google Drive"); }
+  }
+  response.json({ data: { hasAvatar: false } });
 });
 
 router.patch("/profile", requireAuth, async (request, response) => {
   const input = parseBody(request, profileSchema);
   const actor = request.auth!;
-  const [current] = await db.select({ displayName: users.displayName, contactPhone: users.contactPhone, profileBio: users.profileBio, avatarData: users.avatarData })
+  const [current] = await db.select({ displayName: users.displayName, contactPhone: users.contactPhone, profileBio: users.profileBio, avatarDriveFileId: users.avatarDriveFileId, avatarData: users.avatarData })
     .from(users).where(eq(users.id, actor.userId)).limit(1);
   if (!current) throw new ApiError(404, "PROFILE_NOT_FOUND", "The profile could not be found.");
   const [updated] = await db.transaction(async (transaction) => {
     const records = await transaction.update(users).set({ ...input, updatedAt: new Date() }).where(eq(users.id, actor.userId))
       .returning({ id: users.id, displayName: users.displayName, email: users.email, department: users.department, assignment: users.assignment, contactPhone: users.contactPhone, profileBio: users.profileBio });
-    await appendAudit(transaction, { actor, action: "profile.updated", entityType: "user", entityId: actor.userId, previousValue: { displayName: current.displayName, contactPhoneChanged: Boolean(current.contactPhone), profileBio: current.profileBio, avatarChanged: Boolean(current.avatarData) }, newValue: { displayName: input.displayName, contactPhoneChanged: Boolean(input.contactPhone), profileBio: input.profileBio, avatarChanged: Boolean(input.avatarData) }, requestId: request.requestId, ipAddress: request.ip });
+    await appendAudit(transaction, { actor, action: "profile.updated", entityType: "user", entityId: actor.userId, previousValue: { displayName: current.displayName, contactPhoneChanged: Boolean(current.contactPhone), profileBio: current.profileBio, avatarChanged: Boolean(current.avatarDriveFileId || current.avatarData) }, newValue: { displayName: input.displayName, contactPhoneChanged: Boolean(input.contactPhone), profileBio: input.profileBio, avatarChanged: Boolean(current.avatarDriveFileId || current.avatarData) }, requestId: request.requestId, ipAddress: request.ip });
     return records;
   });
-  response.json({ data: { ...updated, avatarUrl: "/api/auth/profile/avatar" } });
+  response.json({ data: { ...updated, hasAvatar: Boolean(current.avatarDriveFileId || current.avatarData) } });
 });
 
 router.post("/logout", requireAuth, async (request, response) => {

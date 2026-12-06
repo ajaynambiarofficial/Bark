@@ -2,6 +2,7 @@ import { ArrowRight, Building2, CircleUserRound, Headphones, RefreshCw, ShieldCh
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { useAuth } from "../auth/AuthContext";
+import { profileAvatarUrl } from "../auth/avatar";
 import { Avatar } from "../components/ui/Avatar";
 import { Card } from "../components/ui/Card";
 import { PageHeader } from "../components/ui/PageHeader";
@@ -114,7 +115,7 @@ export function WelcomePage() {
 
         <Card className="p-6">
           <div className="flex items-center gap-3">
-            <Avatar name={employee.displayName} size="lg" />
+            <Avatar name={employee.displayName} size="lg" src={employee.avatarUrl ?? profileAvatarUrl(employee.id)} />
             <div className="min-w-0">
               <h2 className="truncate text-base font-semibold text-primary">{employee.displayName}</h2>
               <p className="mt-0.5 truncate text-sm text-secondary">{employee.email}</p>

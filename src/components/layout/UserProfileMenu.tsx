@@ -2,6 +2,7 @@ import { Check, ChevronDown, ChevronLeft, HelpCircle, LogOut, Monitor, Moon, Set
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { useAuth } from "../../auth/AuthContext";
+import { profileAvatarUrl } from "../../auth/avatar";
 import { useTheme } from "../../theme/ThemeContext";
 import type { ColorTheme, ThemePreference } from "../../theme/ThemeContext";
 import { Avatar } from "../ui/Avatar";
@@ -17,11 +18,16 @@ const appearanceOptions: readonly {
   { value: "system", label: "System", icon: Monitor },
 ];
 
-const colorThemes: readonly { value: ColorTheme; label: string; color: string }[] = [
+const colorThemes: readonly { value: ColorTheme; label: string; color: string; accent?: string }[] = [
   { value: "bark", label: "Bark Green", color: "#1f754d" },
   { value: "ocean", label: "Ocean Blue", color: "#1d6b87" },
   { value: "violet", label: "Violet", color: "#6952a3" },
   { value: "amber", label: "Amber", color: "#ad5b24" },
+  { value: "forest-gold", label: "Forest & Gold", color: "#28734f", accent: "#d09a35" },
+  { value: "ocean-coral", label: "Ocean & Coral", color: "#246d87", accent: "#e57b68" },
+  { value: "berry-mint", label: "Berry & Mint", color: "#86506f", accent: "#4ca88c" },
+  { value: "blue-deep", label: "Blue & Dark Blue", color: "#3986d2", accent: "#173d73" },
+  { value: "pink-deep", label: "Pink & Dark Pink", color: "#e66d9c", accent: "#8c315e" },
 ];
 
 export function UserProfileMenu() {
@@ -72,7 +78,7 @@ export function UserProfileMenu() {
         data-tour="profile-menu"
         className="flex min-h-11 items-center gap-2 rounded-[var(--radius-control)] px-1.5 py-1 text-left transition-colors hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus sm:pr-2.5"
       >
-        <Avatar name={employee.displayName} size="sm" src="/api/auth/profile/avatar" />
+        <Avatar name={employee.displayName} size="sm" src={employee.avatarUrl ?? profileAvatarUrl(employee.id)} />
         <span className="hidden max-w-32 truncate text-sm font-medium text-primary sm:block">{employee.displayName}</span>
         <ChevronDown size={15} className={`hidden text-muted transition-transform sm:block ${open ? "rotate-180" : ""}`} />
       </button>
@@ -84,7 +90,7 @@ export function UserProfileMenu() {
         >
           <div className="border-b border-default p-4">
             <div className="flex items-center gap-3">
-              <Avatar name={employee.displayName} src="/api/auth/profile/avatar" />
+              <Avatar name={employee.displayName} src={employee.avatarUrl ?? profileAvatarUrl(employee.id)} />
               <div className="min-w-0">
                 <p className="truncate text-sm font-semibold text-primary">{employee.displayName}</p>
                 <p className="mt-0.5 truncate text-xs text-secondary">{employee.email}</p>
@@ -122,9 +128,9 @@ export function UserProfileMenu() {
                 </div>
                 <p className="px-1 pb-2 pt-4 text-[11px] font-semibold tracking-[0.08em] text-muted uppercase">Color theme</p>
                 <div role="radiogroup" aria-label="Color theme" className="grid grid-cols-2 gap-1.5">
-                  {colorThemes.map(({ value, label, color }) => {
+                  {colorThemes.map(({ value, label, color, accent }) => {
                     const selected = colorTheme === value;
-                    return <button key={value} type="button" role="radio" aria-checked={selected} onClick={() => setColorTheme(value)} className={`flex min-h-10 items-center gap-2 rounded-[var(--radius-sm)] px-2 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${selected ? "bg-active text-brand-strong" : "text-secondary hover:bg-hover hover:text-primary"}`}><span className="size-4 shrink-0 rounded-full border border-black/10" style={{ backgroundColor: color }} aria-hidden="true" />{label}{selected && <Check size={13} className="ml-auto" aria-hidden="true" />}</button>;
+                    return <button key={value} type="button" role="radio" aria-checked={selected} onClick={() => setColorTheme(value)} className={`flex min-h-10 items-center gap-2 rounded-[var(--radius-sm)] px-2 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${selected ? "bg-active text-brand-strong" : "text-secondary hover:bg-hover hover:text-primary"}`}><span className="size-4 shrink-0 rounded-full border border-black/10" style={{ background: accent ? `linear-gradient(135deg, ${color} 0 50%, ${accent} 50% 100%)` : color }} aria-hidden="true" />{label}{selected && <Check size={13} className="ml-auto" aria-hidden="true" />}</button>;
                   })}
                 </div>
               </div>

@@ -2,7 +2,7 @@ import { createContext, use, useCallback, useEffect, useMemo, useState } from "r
 import type { PropsWithChildren } from "react";
 
 export type ThemePreference = "light" | "dark" | "system";
-export type ColorTheme = "bark" | "ocean" | "violet" | "amber";
+export type ColorTheme = "bark" | "ocean" | "violet" | "amber" | "forest-gold" | "ocean-coral" | "berry-mint" | "blue-deep" | "pink-deep";
 type ResolvedTheme = "light" | "dark";
 
 interface ThemeContextValue {
@@ -28,7 +28,7 @@ function readPreference(): ThemePreference {
 
 function readColorTheme(): ColorTheme {
   const stored = window.localStorage.getItem(COLOR_THEME_KEY);
-  return stored === "ocean" || stored === "violet" || stored === "amber" ? stored : "bark";
+  return stored === "ocean" || stored === "violet" || stored === "amber" || stored === "forest-gold" || stored === "ocean-coral" || stored === "berry-mint" || stored === "blue-deep" || stored === "pink-deep" ? stored : "bark";
 }
 
 function resolveTheme(preference: ThemePreference, prefersDark: boolean): ResolvedTheme {

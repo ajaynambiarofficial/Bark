@@ -19,6 +19,7 @@ export type AccountStatus = "active" | "inactive";
 export interface Employee {
   id: string;
   displayName: string;
+  avatarUrl?: string | null;
   email: string;
   role: EmployeeRole;
   roleLabel: string;

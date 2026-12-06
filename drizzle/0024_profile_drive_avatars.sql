@@ -1,0 +1,1 @@
+ALTER TABLE "users" ADD COLUMN "avatar_drive_file_id" varchar(128);

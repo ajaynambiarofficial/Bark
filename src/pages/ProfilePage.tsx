@@ -1,6 +1,7 @@
 import { Camera, Save } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useAuth } from "../auth/AuthContext";
+import { profileAvatarUrl } from "../auth/avatar";
 import { Avatar } from "../components/ui/Avatar";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
@@ -13,7 +14,7 @@ interface Profile {
   assignment: string;
   contactPhone: string | null;
   profileBio: string | null;
-  avatarData: string | null;
+  hasAvatar: boolean;
 }
 
 const apiBase = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, "") ?? "/api";
@@ -25,7 +26,7 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
   return body?.data as T;
 }
 
-async function prepareAvatar(file: File): Promise<string> {
+async function prepareAvatar(file: File): Promise<Blob> {
   if (!file.type.match(/^image\/(?:png|jpeg|webp)$/)) throw new Error("Choose a PNG, JPEG, or WebP image.");
   const source = await createImageBitmap(file);
   const scale = Math.min(1, 512 / Math.max(source.width, source.height));
@@ -34,24 +35,25 @@ async function prepareAvatar(file: File): Promise<string> {
   canvas.height = Math.max(1, Math.round(source.height * scale));
   canvas.getContext("2d")?.drawImage(source, 0, 0, canvas.width, canvas.height);
   source.close();
-  const encoded = canvas.toDataURL("image/webp", 0.82);
-  if (encoded.length > 1_500_000) throw new Error("That image is too large. Choose a smaller file.");
+  const encoded = await new Promise<Blob>((resolve, reject) => canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error("Could not prepare that image.")), "image/webp", 0.82));
+  if (!encoded.size || encoded.size > 8 * 1024 * 1024) throw new Error("That image is too large. Choose a smaller file.");
   return encoded;
 }
 
 export function ProfilePage() {
   const { employee, updateEmployee } = useAuth();
   const [profile, setProfile] = useState<Profile | null>(null);
-  const [avatarData, setAvatarData] = useState<string | null>(null);
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
 
   useEffect(() => {
     let active = true;
     void api<Profile>("/auth/profile").then((data) => {
-      if (active) { setProfile(data); setAvatarData(data.avatarData); }
+      if (active) { setProfile(data); setAvatarUrl(data.hasAvatar ? profileAvatarUrl(data.id) : null); }
     }).catch((caught) => {
       if (active) setError(caught instanceof Error ? caught.message : "Could not load your profile.");
     }).finally(() => { if (active) setLoading(false); });
@@ -63,12 +65,37 @@ export function ProfilePage() {
     if (!profile) return;
     setSaving(true); setError(null); setSaved(false);
     try {
-      const updated = await api<Omit<Profile, "avatarData"> & { avatarUrl: string }>("/auth/profile", { method: "PATCH", body: JSON.stringify({ displayName: profile.displayName, contactPhone: profile.contactPhone, profileBio: profile.profileBio, avatarData }) });
-      setProfile((current) => current ? { ...current, ...updated, avatarData } : current);
+      const updated = await api<Profile>("/auth/profile", { method: "PATCH", body: JSON.stringify({ displayName: profile.displayName, contactPhone: profile.contactPhone, profileBio: profile.profileBio }) });
+      setProfile((current) => current ? { ...current, ...updated } : current);
       updateEmployee({ displayName: updated.displayName });
       setSaved(true);
     } catch (caught) { setError(caught instanceof Error ? caught.message : "Could not save your profile."); }
     finally { setSaving(false); }
+  };
+
+  const uploadAvatar = async (file?: File) => {
+    if (!file) return;
+    setUploadingAvatar(true); setError(null); setSaved(false);
+    try {
+      const image = await prepareAvatar(file);
+      const response = await fetch(`${apiBase}/auth/profile/avatar`, { method: "POST", credentials: "include", headers: { "content-type": image.type, "x-file-name": `profile-${profile?.id ?? "user"}.webp` }, body: image });
+      const result = await response.json().catch(() => null) as { data?: { hasAvatar?: boolean }; error?: { message?: string } } | null;
+      if (!response.ok || !result?.data?.hasAvatar) throw new Error(result?.error?.message ?? "Could not save your profile photo.");
+      const freshUrl = `${profileAvatarUrl(profile?.id ?? "")}?v=${Date.now()}`;
+      setAvatarUrl(freshUrl);
+      updateEmployee({ avatarUrl: freshUrl });
+    } catch (caught) { setError(caught instanceof Error ? caught.message : "Could not upload that photo."); }
+    finally { setUploadingAvatar(false); }
+  };
+
+  const removeAvatar = async () => {
+    setUploadingAvatar(true); setError(null); setSaved(false);
+    try {
+      await api("/auth/profile/avatar", { method: "DELETE" });
+      setAvatarUrl(null);
+      updateEmployee({ avatarUrl: null });
+    } catch (caught) { setError(caught instanceof Error ? caught.message : "Could not remove the profile photo."); }
+    finally { setUploadingAvatar(false); }
   };
 
   if (loading) return <p className="text-sm text-muted">Loading your profile…</p>;
@@ -79,17 +106,18 @@ export function ProfilePage() {
     <Card className="p-5 sm:p-7">
       <form onSubmit={(event) => void save(event)} className="space-y-6">
         <div className="flex flex-wrap items-center gap-4">
-          <Avatar name={profile.displayName} size="lg" src={avatarData} />
+          <Avatar name={profile.displayName} size="lg" src={avatarUrl} />
           <div className="flex flex-wrap gap-2">
             <label className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border border-default px-3 text-sm font-medium text-secondary hover:bg-hover focus-within:ring-2 focus-within:ring-focus">
               <Camera size={16} aria-hidden="true" /> Choose picture
-              <input className="sr-only" type="file" accept="image/png,image/jpeg,image/webp" aria-label="Choose profile picture" onChange={(event) => {
+              <input className="sr-only" type="file" accept="image/png,image/jpeg,image/webp" aria-label="Choose profile picture" disabled={uploadingAvatar} onChange={(event) => {
                 const file = event.currentTarget.files?.[0];
-                if (!file) return;
-                void prepareAvatar(file).then(setAvatarData).catch((caught: unknown) => setError(caught instanceof Error ? caught.message : "Could not read that image."));
+                event.currentTarget.value = "";
+                void uploadAvatar(file);
               }} />
             </label>
-            {avatarData && <Button type="button" variant="secondary" onClick={() => setAvatarData(null)}>Remove picture</Button>}
+            {avatarUrl && <Button type="button" variant="secondary" disabled={uploadingAvatar} onClick={() => void removeAvatar()}>Remove picture</Button>}
+            {uploadingAvatar && <span role="status" className="self-center text-sm text-secondary">Saving photo to Google Drive…</span>}
           </div>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -102,7 +130,7 @@ export function ProfilePage() {
         </div>
         {error && <p role="alert" className="rounded-lg border border-error-border bg-error-soft p-3 text-sm text-error">{error}</p>}
         {saved && <p role="status" className="text-sm text-brand-strong">Profile saved.</p>}
-        <div className="flex justify-end"><Button type="submit" disabled={saving} icon={<Save size={16} />}>{saving ? "Saving…" : "Save profile"}</Button></div>
+        <div className="flex justify-end"><Button type="submit" disabled={saving || uploadingAvatar} icon={<Save size={16} />}>{saving ? "Saving…" : "Save profile"}</Button></div>
       </form>
     </Card>
   </div>;

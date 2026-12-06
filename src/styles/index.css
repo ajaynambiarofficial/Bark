@@ -93,10 +93,13 @@
   --brand-strong: #165b3b;
   --brand-soft: #dff1e6;
   --brand-deep: #173d2d;
+  --brand-accent: #1f754d;
+  --brand-accent-soft: #dff1e6;
   --text-on-brand: #ffffff;
   --focus-ring: #2c875b;
   --focus-ring-soft: rgb(44 135 91 / 18%);
   --brand-pattern: rgb(255 255 255 / 78%);
+  --brand-pattern-accent: rgb(255 255 255 / 60%);
 
   --status-success: #24724a;
   --status-success-soft: #e2f3e8;
@@ -146,10 +149,13 @@
   --brand-strong: #8ddbac;
   --brand-soft: #243c2e;
   --brand-deep: #143728;
+  --brand-accent: #72c995;
+  --brand-accent-soft: #243c2e;
   --text-on-brand: #12271b;
   --focus-ring: #83d6a4;
   --focus-ring-soft: rgb(131 214 164 / 18%);
   --brand-pattern: rgb(255 255 255 / 68%);
+  --brand-pattern-accent: rgb(255 255 255 / 48%);
 
   --status-success: #87d4a6;
   --status-success-soft: #243b2d;
@@ -171,6 +177,7 @@
 :root[data-palette="ocean"] {
   --state-active: #dff2f8;
   --brand-primary: #1d6b87;
+  --brand-accent: #1d6b87;
   --brand-hover: #16566e;
   --brand-strong: #124b61;
   --brand-soft: #dff2f8;
@@ -182,6 +189,7 @@
 :root[data-theme="dark"][data-palette="ocean"] {
   --state-active: #203943;
   --brand-primary: #66c4df;
+  --brand-accent: #66c4df;
   --brand-hover: #7ad0e8;
   --brand-strong: #8bd7ec;
   --brand-soft: #203943;
@@ -194,6 +202,7 @@
 :root[data-palette="violet"] {
   --state-active: #ede8f8;
   --brand-primary: #6952a3;
+  --brand-accent: #6952a3;
   --brand-hover: #554184;
   --brand-strong: #48356f;
   --brand-soft: #ede8f8;
@@ -205,6 +214,7 @@
 :root[data-theme="dark"][data-palette="violet"] {
   --state-active: #342c46;
   --brand-primary: #b5a3ee;
+  --brand-accent: #b5a3ee;
   --brand-hover: #c1b2f2;
   --brand-strong: #ccbef7;
   --brand-soft: #342c46;
@@ -217,6 +227,7 @@
 :root[data-palette="amber"] {
   --state-active: #f9e7d8;
   --brand-primary: #ad5b24;
+  --brand-accent: #ad5b24;
   --brand-hover: #914817;
   --brand-strong: #783b12;
   --brand-soft: #f9e7d8;
@@ -228,6 +239,7 @@
 :root[data-theme="dark"][data-palette="amber"] {
   --state-active: #453125;
   --brand-primary: #f1a66f;
+  --brand-accent: #f1a66f;
   --brand-hover: #f6b887;
   --brand-strong: #f8c69f;
   --brand-soft: #453125;
@@ -235,6 +247,231 @@
   --text-on-brand: #2d1b10;
   --focus-ring: #f6b887;
   --focus-ring-soft: rgb(246 184 135 / 18%);
+}
+
+:root[data-palette="forest-gold"] {
+  --app-background: #f2f5ef;
+  --sidebar-background: #f5f0e2;
+  --header-background: color-mix(in srgb, #f2f5ef 88%, transparent);
+  --surface-card: #fffefa;
+  --surface-elevated: #fffefb;
+  --surface-subtle: #edf2e8;
+  --input-background: #fcfdf9;
+  --state-hover: #e6ece0;
+  --state-active: #e6efdf;
+  --brand-primary: #28734f;
+  --brand-hover: #205f41;
+  --brand-strong: #1b5639;
+  --brand-soft: #e2f0e8;
+  --brand-deep: #173d2d;
+  --brand-accent: #c6902d;
+  --brand-accent-soft: #f7edd7;
+  --text-on-brand: #ffffff;
+  --focus-ring: #398360;
+  --focus-ring-soft: rgb(57 131 96 / 18%);
+  --brand-pattern-accent: rgb(208 154 53 / 92%);
+}
+:root[data-theme="dark"][data-palette="forest-gold"] {
+  --app-background: #191f1b;
+  --sidebar-background: #22231c;
+  --header-background: color-mix(in srgb, #191f1b 88%, transparent);
+  --surface-card: #222923;
+  --surface-elevated: #292f2a;
+  --surface-subtle: #2a3028;
+  --input-background: #202721;
+  --state-hover: #30372c;
+  --state-active: #3b4030;
+  --brand-primary: #7ccd9d;
+  --brand-hover: #91d9ac;
+  --brand-strong: #a0e3b7;
+  --brand-soft: #283e32;
+  --brand-deep: #193a2a;
+  --brand-accent: #edc36c;
+  --brand-accent-soft: #423821;
+  --text-on-brand: #12271b;
+  --focus-ring: #91d9ac;
+  --focus-ring-soft: rgb(145 217 172 / 18%);
+  --brand-pattern-accent: rgb(237 195 108 / 88%);
+}
+
+:root[data-palette="ocean-coral"] {
+  --app-background: #f0f5f7;
+  --sidebar-background: #fbf0ed;
+  --header-background: color-mix(in srgb, #f0f5f7 88%, transparent);
+  --surface-card: #fffefe;
+  --surface-elevated: #ffffff;
+  --surface-subtle: #eaf1f3;
+  --input-background: #fbfdfd;
+  --state-hover: #e5edef;
+  --state-active: #e1edf0;
+  --brand-primary: #246d87;
+  --brand-hover: #1b596f;
+  --brand-strong: #174b5f;
+  --brand-soft: #e0eff3;
+  --brand-deep: #173d4b;
+  --brand-accent: #d96d5b;
+  --brand-accent-soft: #fae9e4;
+  --text-on-brand: #ffffff;
+  --focus-ring: #367f98;
+  --focus-ring-soft: rgb(54 127 152 / 18%);
+  --brand-pattern-accent: rgb(229 123 104 / 92%);
+}
+:root[data-theme="dark"][data-palette="ocean-coral"] {
+  --app-background: #182024;
+  --sidebar-background: #29211f;
+  --header-background: color-mix(in srgb, #182024 88%, transparent);
+  --surface-card: #222a2e;
+  --surface-elevated: #293236;
+  --surface-subtle: #293438;
+  --input-background: #20282c;
+  --state-hover: #303a3e;
+  --state-active: #293a40;
+  --brand-primary: #79c9df;
+  --brand-hover: #91d5e7;
+  --brand-strong: #a4dfed;
+  --brand-soft: #253b43;
+  --brand-deep: #15333e;
+  --brand-accent: #ff9b83;
+  --brand-accent-soft: #472d2b;
+  --text-on-brand: #10252d;
+  --focus-ring: #91d5e7;
+  --focus-ring-soft: rgb(145 213 231 / 18%);
+  --brand-pattern-accent: rgb(255 155 131 / 88%);
+}
+
+:root[data-palette="berry-mint"] {
+  --app-background: #f6f1f4;
+  --sidebar-background: #eef5f1;
+  --header-background: color-mix(in srgb, #f6f1f4 88%, transparent);
+  --surface-card: #fffefe;
+  --surface-elevated: #ffffff;
+  --surface-subtle: #f0eaf0;
+  --input-background: #fdfbfd;
+  --state-hover: #ebe5eb;
+  --state-active: #f0e8ec;
+  --brand-primary: #86506f;
+  --brand-hover: #70415c;
+  --brand-strong: #603650;
+  --brand-soft: #f1e8ed;
+  --brand-deep: #4a2d40;
+  --brand-accent: #398b72;
+  --brand-accent-soft: #e1f1eb;
+  --text-on-brand: #ffffff;
+  --focus-ring: #98617f;
+  --focus-ring-soft: rgb(152 97 127 / 18%);
+  --brand-pattern-accent: rgb(76 168 140 / 92%);
+}
+:root[data-theme="dark"][data-palette="berry-mint"] {
+  --app-background: #201b20;
+  --sidebar-background: #1b2521;
+  --header-background: color-mix(in srgb, #201b20 88%, transparent);
+  --surface-card: #292329;
+  --surface-elevated: #302a30;
+  --surface-subtle: #302a31;
+  --input-background: #262126;
+  --state-hover: #3a3038;
+  --state-active: #3c303b;
+  --brand-primary: #d49bbb;
+  --brand-hover: #e0afd0;
+  --brand-strong: #e7c0d9;
+  --brand-soft: #402e3d;
+  --brand-deep: #382537;
+  --brand-accent: #69d7b3;
+  --brand-accent-soft: #233d36;
+  --text-on-brand: #2d1b28;
+  --focus-ring: #e0afd0;
+  --focus-ring-soft: rgb(224 175 208 / 18%);
+  --brand-pattern-accent: rgb(105 215 179 / 88%);
+}
+
+:root[data-palette="blue-deep"] {
+  --app-background: #eff4fa;
+  --sidebar-background: #e8eef8;
+  --header-background: color-mix(in srgb, #eff4fa 88%, transparent);
+  --surface-card: #fdfefe;
+  --surface-elevated: #ffffff;
+  --surface-subtle: #e9f0f8;
+  --input-background: #fbfdff;
+  --state-hover: #e2eaf4;
+  --state-active: #e5edf7;
+  --brand-primary: #3986d2;
+  --brand-hover: #2d70b5;
+  --brand-strong: #205b98;
+  --brand-soft: #e6eff9;
+  --brand-deep: #173d73;
+  --brand-accent: #173d73;
+  --brand-accent-soft: #e0e8f3;
+  --text-on-brand: #ffffff;
+  --focus-ring: #4b91d8;
+  --focus-ring-soft: rgb(75 145 216 / 18%);
+  --brand-pattern-accent: rgb(23 61 115 / 78%);
+}
+:root[data-theme="dark"][data-palette="blue-deep"] {
+  --app-background: #18202b;
+  --sidebar-background: #1c2635;
+  --header-background: color-mix(in srgb, #18202b 88%, transparent);
+  --surface-card: #222b38;
+  --surface-elevated: #293342;
+  --surface-subtle: #283342;
+  --input-background: #202a37;
+  --state-hover: #303d4e;
+  --state-active: #26374d;
+  --brand-primary: #78b7f2;
+  --brand-hover: #91c6f6;
+  --brand-strong: #a7d2fa;
+  --brand-soft: #25384d;
+  --brand-deep: #18304d;
+  --brand-accent: #9abcf0;
+  --brand-accent-soft: #2c3d58;
+  --text-on-brand: #10253d;
+  --focus-ring: #91c6f6;
+  --focus-ring-soft: rgb(145 198 246 / 18%);
+  --brand-pattern-accent: rgb(154 188 240 / 88%);
+}
+
+:root[data-palette="pink-deep"] {
+  --app-background: #f8f0f4;
+  --sidebar-background: #f4eaf0;
+  --header-background: color-mix(in srgb, #f8f0f4 88%, transparent);
+  --surface-card: #fffefe;
+  --surface-elevated: #ffffff;
+  --surface-subtle: #f3e9ef;
+  --input-background: #fefbfc;
+  --state-hover: #eee3ea;
+  --state-active: #f6e8ee;
+  --brand-primary: #e66d9c;
+  --brand-hover: #cc5685;
+  --brand-strong: #a83f6b;
+  --brand-soft: #f7e8ee;
+  --brand-deep: #71314f;
+  --brand-accent: #8c315e;
+  --brand-accent-soft: #f1e1e9;
+  --text-on-brand: #ffffff;
+  --focus-ring: #e879a4;
+  --focus-ring-soft: rgb(232 121 164 / 18%);
+  --brand-pattern-accent: rgb(140 49 94 / 82%);
+}
+:root[data-theme="dark"][data-palette="pink-deep"] {
+  --app-background: #211a20;
+  --sidebar-background: #2c2028;
+  --header-background: color-mix(in srgb, #211a20 88%, transparent);
+  --surface-card: #2b232a;
+  --surface-elevated: #322a31;
+  --surface-subtle: #342932;
+  --input-background: #271f26;
+  --state-hover: #40303a;
+  --state-active: #472d3b;
+  --brand-primary: #f09abd;
+  --brand-hover: #f5afd0;
+  --brand-strong: #f8c1d9;
+  --brand-soft: #442e3b;
+  --brand-deep: #3a2633;
+  --brand-accent: #d778a3;
+  --brand-accent-soft: #462d3b;
+  --text-on-brand: #351b28;
+  --focus-ring: #f5afd0;
+  --focus-ring-soft: rgb(245 175 208 / 18%);
+  --brand-pattern-accent: rgb(215 120 163 / 88%);
 }
 
 * {
@@ -275,8 +512,12 @@ select {
 .brand-pattern {
   background-image:
     radial-gradient(circle at 18% 24%, var(--brand-pattern) 0 2px, transparent 2.5px),
-    radial-gradient(circle at 74% 58%, var(--brand-pattern) 0 1.5px, transparent 2px);
+    radial-gradient(circle at 74% 58%, var(--brand-pattern-accent) 0 1.5px, transparent 2px);
   background-size: 64px 64px, 54px 54px;
+}
+
+.brand-accent-dot {
+  background-color: var(--brand-accent);
 }
 
 .login-snowfall {

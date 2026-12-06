@@ -162,6 +162,20 @@
       "when": 1796500000000,
       "tag": "0022_limit_outsource_agent_access",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796584553188,
+      "tag": "0023_notice_attachments",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796586139884,
+      "tag": "0024_profile_drive_avatars",
+      "breakpoints": true
     }
   ]
 }
