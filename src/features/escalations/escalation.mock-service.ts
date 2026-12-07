@@ -3,7 +3,7 @@ import type { Employee } from "../../types/auth";
 import { categoryDefinitions, getSlaPolicy, routingOwnerIds, statusTransitions } from "./escalation.config";
 import { createSeedEscalations } from "./escalation.mock-data";
 import { canComment, canCreateEscalation, canIncreaseTier, canTransfer, canTransitionStatus, canViewEscalation } from "./escalation.permissions";
-import type { CommentVisibility, CreateEscalationInput, Escalation, EscalationActivity, EscalationStatus, EscalationTier, NotificationContract } from "./escalation.types";
+import type { AttachmentMetadata, CommentVisibility, CreateEscalationInput, Escalation, EscalationActivity, EscalationStatus, EscalationTier, NotificationContract } from "./escalation.types";
 import { maskCustomerPhone, toPerson } from "./escalation.types";
 
 const STORAGE_KEY = "bark.escalations.v1";
@@ -161,16 +161,34 @@ export const escalationService = {
     return updateItem(store, item);
   },
 
-  async addEscalationComment(id: string, body: string, visibility: CommentVisibility, actor: Employee): Promise<Escalation> {
+  async addEscalationComment(id: string, body: string, visibility: CommentVisibility, actor: Employee, attachments: AttachmentMetadata[] = []): Promise<Escalation> {
     await delay();
     const store = loadStore();
     const item = requireCase(store, id);
     if (!canComment(actor, item)) throw new Error("You are not permitted to comment on this escalation.");
-    if (!body.trim()) throw new Error("Enter a comment before posting.");
-    const comment = { id: makeId("CMT"), author: toPerson(actor), body: body.trim(), visibility, createdAt: new Date().toISOString() };
+    if (!body.trim() && !attachments.length) throw new Error("Write a comment or attach an image.");
+    const comment = { id: makeId("CMT"), author: toPerson(actor), body: body.trim(), visibility, attachments: attachments.map((attachment) => ({ ...attachment })), createdAt: new Date().toISOString() };
     item.comments.push(comment);
     item.activity.push(actorEvent(item, actor, "comment-added", { newValue: visibility, reason: body.trim() }));
     return updateItem(store, item);
+  },
+
+  async uploadCommentAttachment(escalationId: string, commentId: string, attachment: AttachmentMetadata, file: File): Promise<AttachmentMetadata> {
+    await delay();
+    const previewDataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => typeof reader.result === "string" ? resolve(reader.result) : reject(new Error("Could not read the selected photo."));
+      reader.onerror = () => reject(new Error("Could not read the selected photo."));
+      reader.readAsDataURL(file);
+    });
+    const store = loadStore();
+    const item = requireCase(store, escalationId);
+    const comment = item.comments.find((entry) => entry.id === commentId);
+    if (!comment) throw new Error("The comment could not be found.");
+    const uploaded = { ...attachment, previewDataUrl };
+    comment.attachments = comment.attachments.map((entry) => entry.id === attachment.id ? uploaded : entry);
+    updateItem(store, item);
+    return uploaded;
   },
 
   getEligibleOwners() {

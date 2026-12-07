@@ -1,0 +1,1 @@
+ALTER TABLE "escalation_comments" ADD COLUMN "attachment_metadata" jsonb DEFAULT '[]'::jsonb NOT NULL;

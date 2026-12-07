@@ -34,14 +34,8 @@ router.get("/", async (request, response) => {
   const jobs: Array<Promise<SearchResult[]>> = [];
 
   if (actor.permissions.has("escalations:view") && moduleEnabled("team.escalations")) {
-    const access = actor.permissions.has("escalations:manage:any") ? undefined : or(
-      eq(escalations.reporterId, actor.userId), eq(escalations.ownerId, actor.userId),
-      ...(actor.clinicIds.length ? [inArray(escalations.clinicId, [...actor.clinicIds])] : []),
-      ...((actor.permissions.has("escalations:assign") || actor.permissions.has("dashboard:view:team"))
-        ? [eq(escalations.originatingDepartment, actor.department), eq(escalations.responsibleDepartment, actor.department)] : []),
-    );
     jobs.push(db.select({ id: escalations.id, reference: escalations.reference, title: escalations.title, category: escalations.category, subtype: escalations.issueSubtype, status: escalations.status })
-      .from(escalations).where(and(isNull(escalations.deletedAt), ...(access ? [access] : []), or(
+      .from(escalations).where(and(isNull(escalations.deletedAt), or(
         ilike(escalations.reference, pattern), ilike(escalations.title, pattern), ilike(escalations.description, pattern),
         ilike(escalations.category, pattern), ilike(escalations.issueSubtype, pattern), ilike(escalations.linkedTicketId, pattern),
       )!)).orderBy(escalations.updatedAt).limit(resultLimit)

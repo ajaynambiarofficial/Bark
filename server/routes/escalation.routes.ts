@@ -6,7 +6,7 @@ import { assignmentRules, clinics, escalationActivity, escalationComments, escal
 import { escalationStatuses, canTransitionEscalation, requiredPermissionForTier, type EscalationStatus } from "../domain/escalation-policy.js";
 import { requirePermission } from "../middleware/auth.js";
 import { ApiError } from "../lib/errors.js";
-import { ESCALATION_ATTACHMENT_TYPES, MAX_ATTACHMENT_BYTES, safeAttachmentName, validateAttachmentBytes } from "../lib/attachment-utils.js";
+import { ESCALATION_ATTACHMENT_TYPES, MAX_ATTACHMENT_BYTES, PHOTO_TYPES, safeAttachmentName, validateAttachmentBytes } from "../lib/attachment-utils.js";
 import { parseBody, parseQuery } from "../lib/validation.js";
 import { appendAudit } from "../services/audit.service.js";
 import { sendEscalationUpdateEmail } from "../services/escalation-email.service.js";
@@ -22,7 +22,7 @@ const ownerRoles = aliasedTable(roles, "escalation_owner_role");
 const uuid = z.string().uuid();
 const rawAttachmentBody = raw({ type: () => true, limit: MAX_ATTACHMENT_BYTES });
 const categories = ["pawcare", "nugget", "ameyo", "ticket", "clinicsales", "clinicops"] as const;
-const listSchema = z.object({ search: z.string().trim().max(120).optional(), status: z.enum(escalationStatuses).optional(), category: z.enum(categories).optional(), tier: z.coerce.number().int().min(1).max(3).optional(), clinicId: uuid.optional(), from: z.coerce.date().optional(), to: z.coerce.date().optional(), limit: z.coerce.number().int().min(1).max(100).default(30), offset: z.coerce.number().int().min(0).default(0) });
+const listSchema = z.object({ search: z.string().trim().max(120).optional(), status: z.enum(escalationStatuses).optional(), category: z.enum(categories).optional(), tier: z.coerce.number().int().min(1).max(3).optional(), clinicId: uuid.optional(), from: z.coerce.date().optional(), to: z.coerce.date().optional(), limit: z.coerce.number().int().min(1).max(1000).default(30), offset: z.coerce.number().int().min(0).default(0) });
 const createSchema = z.object({
   issueType: z.enum(["standard", "escalation"]), referenceType: z.enum(["customer", "internal"]), title: z.string().trim().min(3).max(220), description: z.string().trim().min(10).max(10_000), category: z.enum(categories),
   issueSubtype: z.string().trim().min(2).max(180), customIssue: z.string().trim().max(1000).optional(), module: z.string().trim().max(100).optional(), channel: z.string().trim().max(100).optional(), service: z.string().trim().max(160).optional(),
@@ -36,7 +36,9 @@ const createSchema = z.object({
 const statusSchema = z.object({ status: z.enum(escalationStatuses), reason: z.string().trim().max(2000).optional() });
 const assignSchema = z.object({ ownerId: uuid, reason: z.string().trim().min(3).max(1000) });
 const tierSchema = z.object({ tier: z.number().int().min(2).max(3), reason: z.string().trim().min(3).max(1000) });
-const commentSchema = z.object({ body: z.string().trim().min(1).max(5000), visibility: z.enum(["internal", "shared"]).default("internal") });
+const commentSchema = z.object({ body: z.string().trim().max(5000).default(""), visibility: z.enum(["internal", "shared"]).default("internal"), attachments: z.array(z.object({ id: uuid, name: z.string().trim().min(1).max(255), size: z.number().int().min(1).max(MAX_ATTACHMENT_BYTES), type: z.enum(["image/png", "image/jpeg", "image/webp"]) })).max(5).default([]) }).superRefine((input, context) => {
+  if (!input.body.trim() && !input.attachments.length) context.addIssue({ code: "custom", path: ["body"], message: "Write a comment or attach an image." });
+});
 
 function reference() {
   return `ESC-${new Date().getUTCFullYear()}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
@@ -46,14 +48,10 @@ function maskPhone(phone?: string) {
   return phone ? `${phone.slice(0, 2)}••••••${phone.slice(-2)}` : null;
 }
 
-function hasAccess(actor: AuthPrincipal, record: { reporterId: string; ownerId: string; clinicId: string | null; originatingDepartment: string; responsibleDepartment: string }) {
-  return actor.permissions.has("escalations:manage:any") || record.reporterId === actor.userId || record.ownerId === actor.userId || Boolean(record.clinicId && actor.clinicIds.includes(record.clinicId)) || ((actor.permissions.has("escalations:assign") || actor.permissions.has("dashboard:view:team")) && [record.originatingDepartment, record.responsibleDepartment].includes(actor.department));
-}
-
 async function requireAccess(id: string, actor: AuthPrincipal) {
+  if (!actor.permissions.has("escalations:view")) throw new ApiError(403, "ESCALATION_ACCESS_DENIED", "The Escalations module is not enabled for your account.");
   const [record] = await db.select().from(escalations).where(and(eq(escalations.id, id), isNull(escalations.deletedAt))).limit(1);
   if (!record) throw new ApiError(404, "ESCALATION_NOT_FOUND", "The escalation was not found.");
-  if (!hasAccess(actor, record)) throw new ApiError(403, "ESCALATION_ACCESS_DENIED", "You do not have access to this escalation.");
   return record;
 }
 
@@ -67,9 +65,7 @@ async function getPeople(ids: string[]) {
 
 router.get("/", requirePermission("escalations:view"), async (request, response) => {
   const input = parseQuery(request, listSchema);
-  const actor = request.auth!;
-  const access = actor.permissions.has("escalations:manage:any") ? undefined : or(eq(escalations.reporterId, actor.userId), eq(escalations.ownerId, actor.userId), ...(actor.clinicIds.length ? [inArray(escalations.clinicId, [...actor.clinicIds])] : []), ...((actor.permissions.has("escalations:assign") || actor.permissions.has("dashboard:view:team")) ? [eq(escalations.originatingDepartment, actor.department), eq(escalations.responsibleDepartment, actor.department)] : []));
-  const conditions = [isNull(escalations.deletedAt), ...(access ? [access] : []), ...(input.status ? [eq(escalations.status, input.status)] : []), ...(input.category ? [eq(escalations.category, input.category)] : []), ...(input.tier ? [eq(escalations.tier, input.tier)] : []), ...(input.clinicId ? [eq(escalations.clinicId, input.clinicId)] : []), ...(input.from ? [gt(escalations.createdAt, input.from)] : []), ...(input.to ? [lt(escalations.createdAt, input.to)] : []), ...(input.search ? [or(ilike(escalations.reference, `%${input.search}%`), ilike(escalations.title, `%${input.search}%`), ilike(escalations.linkedTicketId, `%${input.search}%`))!] : [])];
+  const conditions = [isNull(escalations.deletedAt), ...(input.status ? [eq(escalations.status, input.status)] : []), ...(input.category ? [eq(escalations.category, input.category)] : []), ...(input.tier ? [eq(escalations.tier, input.tier)] : []), ...(input.clinicId ? [eq(escalations.clinicId, input.clinicId)] : []), ...(input.from ? [gt(escalations.createdAt, input.from)] : []), ...(input.to ? [lt(escalations.createdAt, input.to)] : []), ...(input.search ? [or(ilike(escalations.reference, `%${input.search}%`), ilike(escalations.title, `%${input.search}%`), ilike(escalations.linkedTicketId, `%${input.search}%`))!] : [])];
   const records = await db.select({
     escalation: escalations,
     reporter: { id: users.id, displayName: users.displayName, email: users.email, role: reporterRoles.key, roleLabel: reporterRoles.name, department: users.department, assignment: users.assignment },
@@ -194,6 +190,69 @@ router.get("/:id/attachments/:attachmentId", requirePermission("escalations:view
   response.send(file.content);
 });
 
+router.post("/:id/comments/:commentId/attachments/:attachmentId", requirePermission("escalations:view"), rawAttachmentBody, async (request, response) => {
+  const id = uuid.parse(request.params.id);
+  const commentId = uuid.parse(request.params.commentId);
+  const attachmentId = uuid.parse(request.params.attachmentId);
+  const actor = request.auth!;
+  await requireAccess(id, actor);
+  const [comment] = await db.select().from(escalationComments).where(and(eq(escalationComments.id, commentId), eq(escalationComments.escalationId, id))).limit(1);
+  if (!comment) throw new ApiError(404, "ESCALATION_COMMENT_NOT_FOUND", "The comment was not found.");
+  const metadata = comment.attachmentMetadata.find((attachment) => attachment.id === attachmentId);
+  if (!metadata) throw new ApiError(404, "ATTACHMENT_NOT_FOUND", "This photo was not listed on the comment.");
+  const mimeType = (request.header("content-type") ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
+  const content = Buffer.isBuffer(request.body) ? request.body : Buffer.alloc(0);
+  validateAttachmentBytes(content, mimeType, PHOTO_TYPES);
+  const name = safeAttachmentName(request.header("x-file-name"));
+  if (metadata.driveFileId) return response.json({ data: metadata });
+  if (name !== metadata.name || content.length !== metadata.size || mimeType !== metadata.type) {
+    throw new ApiError(400, "ATTACHMENT_METADATA_MISMATCH", "The selected photo does not match the comment attachment details.");
+  }
+  const drive = await mailboxStatus();
+  if (!drive.driveConfigured) throw new ApiError(503, "DRIVE_NOT_CONFIGURED", "Google Drive storage is not configured. Contact a Bark administrator.");
+  if (!drive.driveAuthorized) throw new ApiError(503, "DRIVE_NOT_CONNECTED", "The shared Google account has not granted Bark Drive access. An administrator must reconnect Google from Team Email.");
+  let driveFile;
+  try {
+    driveFile = await uploadDriveAttachment({ id: attachmentId, name, mimeType, content });
+  } catch (cause) {
+    const reason = cause instanceof Error ? cause.message.slice(0, 240) : "Unknown Google Drive error.";
+    throw new ApiError(502, "DRIVE_UPLOAD_FAILED", `Google Drive could not save this comment photo: ${reason}`);
+  }
+  const updatedMetadata = { ...metadata, driveFileId: driveFile.id };
+  try {
+    await db.transaction(async (transaction) => {
+      await transaction.update(escalationComments).set({
+        attachmentMetadata: sql`CASE WHEN EXISTS (SELECT 1 FROM jsonb_array_elements(${escalationComments.attachmentMetadata}) AS attachment(value) WHERE attachment.value->>'id' = ${attachmentId}) THEN (SELECT jsonb_agg(CASE WHEN attachment.value->>'id' = ${attachmentId} THEN attachment.value || jsonb_build_object('driveFileId', ${driveFile.id}) ELSE attachment.value END) FROM jsonb_array_elements(${escalationComments.attachmentMetadata}) AS attachment(value)) ELSE ${escalationComments.attachmentMetadata} || ${JSON.stringify([updatedMetadata])}::jsonb END`,
+      }).where(eq(escalationComments.id, commentId));
+      await appendAudit(transaction, { actor, action: "escalation.comment_photo_uploaded", entityType: "escalation", entityId: id, newValue: { commentId, attachmentId, name, size: content.length }, requestId: request.requestId, ipAddress: request.ip });
+    });
+  } catch (error) {
+    try { await deleteDriveAttachment(driveFile.id); } catch { /* Best-effort cleanup after a failed metadata update. */ }
+    throw error;
+  }
+  response.status(201).json({ data: updatedMetadata });
+});
+
+router.get("/:id/comments/:commentId/attachments/:attachmentId", requirePermission("escalations:view"), async (request, response) => {
+  const id = uuid.parse(request.params.id);
+  const commentId = uuid.parse(request.params.commentId);
+  const attachmentId = uuid.parse(request.params.attachmentId);
+  await requireAccess(id, request.auth!);
+  const [comment] = await db.select().from(escalationComments).where(and(eq(escalationComments.id, commentId), eq(escalationComments.escalationId, id))).limit(1);
+  const attachment = comment?.attachmentMetadata.find((item) => item.id === attachmentId);
+  if (!attachment) throw new ApiError(404, "ATTACHMENT_NOT_FOUND", "The comment photo was not found.");
+  if (!attachment.driveFileId) throw new ApiError(404, "ATTACHMENT_FILE_MISSING", "This photo has not finished uploading yet.");
+  const file = await downloadDriveAttachment(attachment.driveFileId);
+  validateAttachmentBytes(file.content, file.mimeType, PHOTO_TYPES);
+  response.setHeader("content-type", file.mimeType);
+  response.setHeader("content-length", file.content.length);
+  response.setHeader("content-disposition", `inline; filename*=UTF-8''${encodeURIComponent(attachment.name)}`);
+  response.setHeader("cache-control", "private, no-store");
+  response.setHeader("x-content-type-options", "nosniff");
+  response.setHeader("content-security-policy", "default-src 'none'; sandbox");
+  response.send(file.content);
+});
+
 router.get("/:id", requirePermission("escalations:view"), async (request, response) => {
   const id = uuid.parse(request.params.id);
   const record = await requireAccess(id, request.auth!);
@@ -277,17 +336,17 @@ router.post("/:id/tier", requirePermission("escalations:tier:2"), async (request
   response.json({ data: updated });
 });
 
-router.post("/:id/comments", requirePermission("escalations:comment"), async (request, response) => {
+router.post("/:id/comments", requirePermission("escalations:view"), async (request, response) => {
   const id = uuid.parse(request.params.id);
   const input = parseBody(request, commentSchema);
   const actor = request.auth!;
   await requireAccess(id, actor);
   const [comment] = await db.transaction(async (transaction) => {
-    const records = await transaction.insert(escalationComments).values({ escalationId: id, authorId: actor.userId, body: input.body, visibility: input.visibility }).returning();
+    const records = await transaction.insert(escalationComments).values({ escalationId: id, authorId: actor.userId, body: input.body.trim(), visibility: input.visibility, attachmentMetadata: input.attachments }).returning();
     const created = records[0]!;
     const [activity] = await transaction.insert(escalationActivity).values({ escalationId: id, actorId: actor.userId, action: "comment-added", newValue: { commentId: created.id, visibility: created.visibility }, reason: input.visibility === "shared" ? "Shared comment added" : "Internal comment added" }).returning({ id: escalationActivity.id });
     await transaction.insert(escalationSheetOutbox).values({ escalationId: id, activityId: activity!.id });
-    await appendAudit(transaction, { actor, action: "escalation.comment_added", entityType: "escalation", entityId: id, newValue: { commentId: created.id, visibility: created.visibility }, requestId: request.requestId, ipAddress: request.ip });
+    await appendAudit(transaction, { actor, action: "escalation.comment_added", entityType: "escalation", entityId: id, newValue: { commentId: created.id, visibility: created.visibility, attachmentCount: input.attachments.length }, requestId: request.requestId, ipAddress: request.ip });
     return records;
   });
   wakeEscalationSheetSync();

@@ -378,6 +378,7 @@ export const escalationComments = pgTable("escalation_comments", {
   authorId: uuid("author_id").notNull().references(() => users.id),
   body: text("body").notNull(),
   visibility: varchar("visibility", { length: 30 }).notNull().default("internal"),
+  attachmentMetadata: jsonb("attachment_metadata").$type<Array<{ id: string; name: string; size: number; type: string; driveFileId?: string }>>().notNull().default([]),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [index("escalation_comments_idx").on(table.escalationId, table.createdAt)]);
 

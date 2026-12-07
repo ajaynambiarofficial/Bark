@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRightLeft, Bell, CheckCircle2, Clock3, Eye, EyeOff, FileText, MessageSquare, Paperclip, Printer, RotateCcw, ShieldAlert, TrendingUp, UploadCloud, UserRound } from "lucide-react";
+import { ArrowLeft, ArrowRightLeft, Bell, CheckCircle2, Clock3, Eye, EyeOff, FileText, ImagePlus, MessageSquare, Paperclip, Printer, RotateCcw, ShieldAlert, Trash2, TrendingUp, UploadCloud, UserRound } from "lucide-react";
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import type { ReactNode } from "react";
 import { Link, useParams } from "react-router";
@@ -17,6 +17,7 @@ import { Modal, PriorityBadge, SlaIndicator, StatusBadge, TierBadge, fieldClass,
 import { acceptedAttachmentTypes, MAX_ATTACHMENT_BYTES } from "./escalation.config";
 
 type DialogState = "comment" | "transfer" | "tier" | "resolve" | "reopen" | null;
+interface PendingCommentImage extends AttachmentMetadata { previewUrl: string }
 
 function formatDate(value: string) {
   return new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
@@ -46,13 +47,19 @@ export function EscalationDetailPage() {
   const [dialog, setDialog] = useState<DialogState>(null);
   const [reason, setReason] = useState("");
   const [comment, setComment] = useState("");
-  const [visibility, setVisibility] = useState<CommentVisibility>("internal");
+  const visibility: CommentVisibility = "shared";
+  const [commentImages, setCommentImages] = useState<PendingCommentImage[]>([]);
+  const [commentPhotoBusyId, setCommentPhotoBusyId] = useState<string | null>(null);
+  const [retryCommentTarget, setRetryCommentTarget] = useState<{ commentId: string; attachment: AttachmentMetadata } | null>(null);
   const [ownerId, setOwnerId] = useState("");
   const [showCustomerPhone, setShowCustomerPhone] = useState(false);
   const [pendingAttachments, setPendingAttachments] = useState<AttachmentMetadata[]>([]);
   const [uploadingAttachments, setUploadingAttachments] = useState(false);
   const attachmentInputRef = useRef<HTMLInputElement>(null);
+  const commentImageInputRef = useRef<HTMLInputElement>(null);
+  const retryCommentInputRef = useRef<HTMLInputElement>(null);
   const pendingFilesRef = useRef(new Map<string, File>());
+  const commentFilesRef = useRef(new Map<string, File>());
 
   useEffect(() => {
     if (!employee) return;
@@ -78,13 +85,81 @@ export function EscalationDetailPage() {
   const submitDialog = async () => {
     setPending(true); setActionError(null);
     try {
-      if (dialog === "comment") refresh(await escalationService.addEscalationComment(item.id, comment, visibility, employee));
+      if (dialog === "comment") {
+        const imagesToUpload = [...commentImages];
+        const created = await escalationService.addEscalationComment(item.id, comment, visibility, employee, imagesToUpload.map(({ previewUrl: _previewUrl, ...metadata }) => metadata));
+        const createdComment = created.comments.find((entry) => imagesToUpload.length ? entry.attachments.some((attachment) => attachment.id === imagesToUpload[0]!.id) : entry.author.id === employee.id && entry.body === comment.trim());
+        setItem(created); setDialog(null); setComment(""); setActionError(null);
+        for (const image of imagesToUpload) URL.revokeObjectURL(image.previewUrl);
+        setCommentImages([]);
+        if (createdComment && imagesToUpload.length) {
+          for (const image of imagesToUpload) {
+            const file = commentFilesRef.current.get(image.id);
+            if (!file) continue;
+            try {
+              const uploaded = await escalationAttachmentService.uploadCommentAttachment(item.id, createdComment.id, image, file);
+              commentFilesRef.current.delete(image.id);
+              setItem((current) => current ? { ...current, comments: current.comments.map((entry) => entry.id === createdComment.id ? { ...entry, attachments: entry.attachments.map((attachment) => attachment.id === uploaded.id ? uploaded : attachment) } : entry) } : current);
+            } catch (cause) {
+              setActionError(cause instanceof Error ? `${image.name} could not be uploaded: ${cause.message}` : `${image.name} could not be uploaded. Choose it again to retry.`);
+            }
+          }
+        }
+        commentFilesRef.current.clear();
+        return;
+      }
       if (dialog === "transfer") refresh(await escalationService.transferEscalationOwnership(item.id, ownerId, reason, employee));
       if (dialog === "tier" && item.tier < 3) refresh(await escalationService.escalateTier(item.id, (item.tier + 1) as 2 | 3, reason, employee));
       if (dialog === "resolve") await runStatus("Resolved", reason);
       if (dialog === "reopen") await runStatus("Reopened", reason);
     } catch (caught) { setActionError(caught instanceof Error ? caught.message : "The action could not be completed."); }
     finally { setPending(false); }
+  };
+
+  const selectCommentImages = (event: ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(event.target.files ?? []);
+    event.target.value = "";
+    const next: PendingCommentImage[] = [];
+    let message = "";
+    for (const file of files) {
+      if (!(file.type === "image/png" || file.type === "image/jpeg" || file.type === "image/webp")) { message = `${file.name} is not a supported image. Choose PNG, JPEG, or WEBP.`; continue; }
+      if (!file.size || file.size > MAX_ATTACHMENT_BYTES) { message = `${file.name} must be between 1 byte and 8 MB.`; continue; }
+      if (commentImages.length + next.length >= 5) { message = "A comment can include up to 5 images."; break; }
+      const image = { id: crypto.randomUUID(), name: file.name, size: file.size, type: file.type, previewUrl: URL.createObjectURL(file) };
+      next.push(image);
+      commentFilesRef.current.set(image.id, file);
+    }
+    if (message) setActionError(message);
+    if (next.length) { setActionError(null); setCommentImages((current) => [...current, ...next]); }
+  };
+
+  const clearCommentDraft = () => {
+    for (const image of commentImages) URL.revokeObjectURL(image.previewUrl);
+    setCommentImages([]); commentFilesRef.current.clear(); setComment(""); setActionError(null); setDialog(null);
+  };
+
+  const uploadRetryCommentPhoto = async (commentId: string, attachment: AttachmentMetadata, file: File) => {
+    setCommentPhotoBusyId(attachment.id); setActionError(null);
+    try {
+      const uploaded = await escalationAttachmentService.uploadCommentAttachment(item.id, commentId, attachment, file);
+      commentFilesRef.current.delete(attachment.id);
+      setItem((current) => current ? { ...current, comments: current.comments.map((entry) => entry.id === commentId ? { ...entry, attachments: entry.attachments.map((photo) => photo.id === uploaded.id ? uploaded : photo) } : entry) } : current);
+    } catch (cause) { setActionError(cause instanceof Error ? cause.message : "The image could not be uploaded. Choose it again to retry."); }
+    finally { setCommentPhotoBusyId(null); }
+  };
+
+  const selectRetryCommentImage = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    const target = retryCommentTarget;
+    setRetryCommentTarget(null);
+    if (!file || !target) return;
+    if (file.name !== target.attachment.name || file.size !== target.attachment.size || file.type !== target.attachment.type) {
+      setActionError(`Choose the original image ${target.attachment.name} to retry its upload.`);
+      return;
+    }
+    commentFilesRef.current.set(target.attachment.id, file);
+    void uploadRetryCommentPhoto(target.commentId, target.attachment, file);
   };
 
   const nextStatuses = statusTransitions[item.status];
@@ -132,6 +207,8 @@ export function EscalationDetailPage() {
   };
   return (
     <div className="space-y-6">
+      <input ref={commentImageInputRef} type="file" accept="image/png,image/jpeg,image/webp" multiple className="sr-only" aria-label="Choose images to attach to your comment" onChange={selectCommentImages} />
+      <input ref={retryCommentInputRef} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" aria-label="Choose original comment photo to retry" onChange={selectRetryCommentImage} />
       <Link to="/escalations" className="inline-flex min-h-10 items-center gap-2 text-sm font-semibold text-secondary hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"><ArrowLeft size={17} />Back to Escalations</Link>
       <header className="flex flex-col gap-5 rounded-[var(--radius-lg)] border border-default bg-surface p-5 shadow-[var(--shadow-card)] sm:p-6 lg:flex-row lg:items-start lg:justify-between">
         <div className="min-w-0"><p className="text-xs font-semibold tracking-wide text-brand uppercase">{item.reference ?? item.id}</p><h1 className="mt-2 text-2xl font-semibold tracking-tight text-primary sm:text-3xl">{item.title}</h1><div className="mt-4 flex flex-wrap gap-2"><StatusBadge status={item.status} /><PriorityBadge priority={item.priority} /><TierBadge tier={item.tier} /><span className="inline-flex items-center rounded-full border border-default px-2.5 py-1"><SlaIndicator item={item} /></span></div></div>
@@ -155,7 +232,11 @@ export function EscalationDetailPage() {
             <Info term="Reporter" value={item.reporter.displayName} detail={item.reporter.roleLabel} /><Info term="Originating department" value={item.originatingDepartment} /><Info term="Assigned clinic" value={item.clinic ?? "Not applicable"} /><Info term="Responsible department" value={item.responsibleDepartment} /><Info term="Assigned team" value={item.assignedTeam} /><Info term="Accountable owner" value={item.accountableOwner.displayName} detail={item.accountableOwner.roleLabel} /><Info term="Linked ticket ID" value={item.linkedTicketId ?? "Internal issue"} /><Info term="Appointment ID" value={item.appointmentId ?? "Not provided"} /><CustomerPhoneInfo value={item.customerPhone} shown={showCustomerPhone} onToggle={() => setShowCustomerPhone((current) => !current)} /><Info term="Category" value={categoryDefinitions[item.category].name} /><Info term="Channel / Service" value={item.channel ?? item.service ?? item.module ?? "Direct issue"} /><Info term="Issue subtype" value={item.customIssue || item.issueSubtype} /><Info term="Created" value={formatDate(item.createdAt)} /><Info term="Last updated" value={formatDate(item.updatedAt)} /></dl></Card>
           <Card className="p-5 sm:p-6"><h2 className="font-semibold text-primary">Description</h2><p className="mt-4 whitespace-pre-wrap text-sm leading-7 text-secondary">{item.description || "No additional description was supplied."}</p></Card>
           <Card className="p-5 sm:p-6"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-semibold text-primary">Attachments</h2><p className="mt-1 text-xs text-secondary">Files are stored privately in the Bark Google Drive.</p></div>{canAddAttachments && <><input ref={attachmentInputRef} type="file" multiple className="sr-only" accept={acceptedAttachmentTypes.join(",")} onChange={selectAttachments} /><Button type="button" variant="secondary" disabled={uploadingAttachments || item.attachments.length + pendingAttachments.length >= 10} icon={uploadingAttachments ? <span className="size-4 animate-spin rounded-full border-2 border-current border-r-transparent" /> : <Paperclip size={15} />} onClick={() => attachmentInputRef.current?.click()}>{uploadingAttachments ? "Uploading…" : "Add attachments"}</Button></>}</div>{item.attachments.length ? <ul className="mt-4 space-y-3">{item.attachments.map((attachment) => { const url = `${dataSources.internalApi.baseUrl}/escalations/${encodeURIComponent(item.id)}/attachments/${encodeURIComponent(attachment.id)}`; return <li key={attachment.id} className="rounded-[var(--radius-md)] border border-default p-3">{attachment.driveFileId ? <><div className="flex items-center gap-3"><FileText size={18} className="shrink-0 text-muted" /><div className="min-w-0"><a href={url} target="_blank" rel="noreferrer" className="break-all text-sm font-semibold text-brand-strong underline">{attachment.name}</a><p className="text-xs text-muted">{Math.ceil(attachment.size / 1024)} KB · stored privately in Google Drive</p></div></div>{attachment.type.startsWith("image/") && <a href={url} target="_blank" rel="noreferrer" className="mt-3 block"><img src={url} alt={attachment.name} loading="lazy" className="max-h-96 max-w-full rounded-lg border border-default object-contain" /></a>}</> : <div className="flex items-center gap-3"><FileText size={18} className="shrink-0 text-muted" /><div><p className="text-sm font-semibold text-primary">{attachment.name}</p><p className="text-xs text-muted">{Math.ceil(attachment.size / 1024)} KB · file content is unavailable for this older issue</p></div></div>}</li>; })}</ul> : <p className="mt-3 text-sm text-muted">No attachments are recorded.</p>}{pendingAttachments.length > 0 && <div className="mt-4 rounded-[var(--radius-md)] border border-info-border bg-info-soft p-3"><p className="text-sm font-semibold text-info">Uploads waiting to finish</p><ul className="mt-2 space-y-2">{pendingAttachments.map((attachment) => <li key={attachment.id} className="flex items-center justify-between gap-3 text-sm"><span className="truncate">{attachment.name}</span><span className="shrink-0 text-xs">{uploadingAttachments ? "Uploading…" : "Ready to retry"}</span></li>)}</ul>{!uploadingAttachments && <Button type="button" className="mt-3" variant="secondary" onClick={() => void uploadAttachments(pendingAttachments)} icon={<UploadCloud size={15} />}>Retry upload</Button>}</div>}</Card>
-          <Card className="p-5 sm:p-6"><h2 className="font-semibold text-primary">Comments</h2>{item.comments.length ? <ul className="mt-4 space-y-4">{item.comments.map((entry) => <li key={entry.id} className="flex gap-3"><Avatar name={entry.author.displayName} size="sm" src={profileAvatarUrl(entry.author.id)} /><div className="min-w-0 flex-1 rounded-[var(--radius-md)] bg-subtle p-3"><div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-semibold text-primary">{entry.author.displayName}</p><span className="text-xs text-muted">{entry.visibility === "internal" ? "Internal" : "Shared with involved teams"} · {formatDate(entry.createdAt)}</span></div><p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-secondary">{entry.body}</p></div></li>)}</ul> : <p className="mt-3 text-sm text-muted">No comments yet.</p>}</Card>
+          <Card className="p-5 sm:p-6"><h2 className="font-semibold text-primary">Comments</h2>{item.comments.length ? <ul className="mt-4 space-y-4">{item.comments.map((entry) => <li key={entry.id} className="flex gap-3"><Avatar name={entry.author.displayName} size="sm" src={profileAvatarUrl(entry.author.id)} /><div className="min-w-0 flex-1 rounded-[var(--radius-md)] bg-subtle p-3"><div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-semibold text-primary">{entry.author.displayName}</p><span className="text-xs text-muted">Visible to everyone with Escalations access · {formatDate(entry.createdAt)}</span></div>{entry.body && <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-secondary">{entry.body}</p>}{entry.attachments.length > 0 && <div className="mt-3 flex flex-wrap gap-2">{entry.attachments.map((photo) => {
+              const url = `${dataSources.internalApi.baseUrl}/escalations/${encodeURIComponent(item.id)}/comments/${encodeURIComponent(entry.id)}/attachments/${encodeURIComponent(photo.id)}`;
+              if (photo.driveFileId || photo.previewDataUrl) return <a key={photo.id} href={photo.previewDataUrl ?? url} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-lg border border-default bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"><img src={photo.previewDataUrl ?? url} alt={photo.name} loading="lazy" className="max-h-64 max-w-full object-contain" /><span className="block max-w-64 truncate px-2 py-1.5 text-xs text-muted">{photo.name}</span></a>;
+              return <div key={photo.id} className="flex items-center gap-2 rounded-lg border border-info-border bg-info-soft px-3 py-2 text-xs text-info"><ImagePlus size={15} /><span className="max-w-40 truncate">{photo.name}</span><Button type="button" variant="secondary" disabled={commentPhotoBusyId === photo.id} onClick={() => { const file = commentFilesRef.current.get(photo.id); if (file) void uploadRetryCommentPhoto(entry.id, photo, file); else { setRetryCommentTarget({ commentId: entry.id, attachment: photo }); retryCommentInputRef.current?.click(); } }} icon={<UploadCloud size={14} />}>{commentPhotoBusyId === photo.id ? "Uploading…" : "Retry"}</Button></div>;
+            })}</div>}</div></li>)}</ul> : <p className="mt-3 text-sm text-muted">No comments yet.</p>}</Card>
         </div>
 
         <div className="space-y-6">
@@ -178,12 +259,17 @@ export function EscalationDetailPage() {
           <PrintInfo term="Customer phone" value={item.customerPhone ?? "Not applicable"} />
         </dl>
         <PrintSection title="Description"><p>{item.description || "No additional description was supplied."}</p></PrintSection>
-        <PrintSection title="Comments">{item.comments.length ? <div className="print-list">{item.comments.map((entry) => <div key={entry.id}><p className="print-item-title">{entry.author.displayName} <span>· {entry.visibility === "internal" ? "Internal" : "Shared with involved teams"}</span></p><p>{entry.body}</p><p className="print-meta">{formatDate(entry.createdAt)}</p></div>)}</div> : <p>No comments yet.</p>}</PrintSection>
+        <PrintSection title="Comments">{item.comments.length ? <div className="print-list">{item.comments.map((entry) => <div key={entry.id}><p className="print-item-title">{entry.author.displayName} <span>· Visible to everyone with Escalations access</span></p><p>{entry.body}</p><p className="print-meta">{formatDate(entry.createdAt)}</p></div>)}</div> : <p>No comments yet.</p>}</PrintSection>
         <PrintSection title="Activity history">{item.activity.length ? <div className="print-list">{item.activity.map((event) => <div key={event.id}><p className="print-item-title">{activityLabels[event.type]}</p><p className="print-meta">{event.actorName} · {formatDate(event.timestamp)}</p>{event.reason && <p>{event.reason}</p>}{(event.previousValue || event.newValue) && <p>{event.previousValue && `${event.previousValue} → `}{event.newValue}</p>}</div>)}</div> : <p>No activity recorded.</p>}</PrintSection>
         <p className="print-footer">Generated from Bark by Supertails · {formatDate(new Date().toISOString())}</p>
       </section>
 
-      <Modal open={dialog === "comment"} title="Add comment" description="Comments become part of the mock activity history." onClose={() => setDialog(null)} footer={<><Button variant="secondary" onClick={() => setDialog(null)}>Cancel</Button><Button onClick={() => void submitDialog()} disabled={pending || !comment.trim()}>{pending ? "Posting…" : "Post Comment"}</Button></>}><label><span className={labelClass}>Visibility</span><select className={fieldClass} value={visibility} onChange={(event) => setVisibility(event.target.value as CommentVisibility)}><option value="internal">Internal</option><option value="shared">Shared with involved operational teams</option></select></label><label className="mt-4 block"><span className={labelClass}>Comment</span><textarea className={`${fieldClass} min-h-28 py-3`} value={comment} onChange={(event) => setComment(event.target.value)} /></label></Modal>
+      <Modal open={dialog === "comment"} title="Add comment" description="Comments are visible to everyone with Escalations access." onClose={clearCommentDraft} footer={<><Button variant="secondary" onClick={clearCommentDraft}>Cancel</Button><Button onClick={() => void submitDialog()} disabled={pending || (!comment.trim() && commentImages.length === 0)}>{pending ? "Posting…" : "Post Comment"}</Button></>}>
+        <label className="block"><span className={labelClass}>Comment</span><textarea className={`${fieldClass} min-h-28 py-3`} value={comment} onChange={(event) => setComment(event.target.value)} placeholder="Add an update for the team" /></label>
+        <div className="mt-4"><div className="flex items-center justify-between gap-3"><p className={labelClass}>Images <span className="font-normal text-muted">(up to 5, PNG/JPEG/WEBP, 8 MB each)</span></p><Button type="button" variant="secondary" icon={<ImagePlus size={15} />} disabled={commentImages.length >= 5} onClick={() => commentImageInputRef.current?.click()}>Add images</Button></div>
+          {commentImages.length > 0 && <ul className="mt-2 grid gap-2 sm:grid-cols-2">{commentImages.map((image) => <li key={image.id} className="flex items-center gap-2 rounded-lg border border-default bg-surface p-2"><img src={image.previewUrl} alt="" className="size-12 shrink-0 rounded-md object-cover" /><span className="min-w-0 flex-1 truncate text-sm text-secondary">{image.name}</span><button type="button" aria-label={`Remove ${image.name}`} onClick={() => { URL.revokeObjectURL(image.previewUrl); commentFilesRef.current.delete(image.id); setCommentImages((current) => current.filter((entry) => entry.id !== image.id)); }} className="grid size-9 shrink-0 place-items-center rounded-md text-muted hover:bg-hover hover:text-error focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"><Trash2 size={15} /></button></li>)}</ul>}
+        </div>
+      </Modal>
       <Modal open={dialog === "transfer"} title="Transfer ownership" description="The previous owner remains in the history and as a collaborator." onClose={() => setDialog(null)} footer={<><Button variant="secondary" onClick={() => setDialog(null)}>Cancel</Button><Button onClick={() => void submitDialog()} disabled={pending || !ownerId || !reason.trim()}>{pending ? "Transferring…" : "Confirm Transfer"}</Button></>}><label><span className={labelClass}>New accountable owner</span><select className={fieldClass} value={ownerId} onChange={(event) => setOwnerId(event.target.value)}><option value="">Select eligible owner</option>{owners.filter((owner) => owner.id !== item.accountableOwner.id).map((owner) => <option key={owner.id} value={owner.id}>{owner.displayName} — {owner.roleLabel}</option>)}</select></label><ReasonField value={reason} onChange={setReason} label="Transfer reason" /></Modal>
       <Modal open={dialog === "tier"} title={`Escalate to Tier ${item.tier + 1}`} description="Increasing the tier adds oversight without removing the current owner." onClose={() => setDialog(null)} footer={<><Button variant="secondary" onClick={() => setDialog(null)}>Cancel</Button><Button onClick={() => void submitDialog()} disabled={pending || !reason.trim()}>{pending ? "Escalating…" : "Confirm Tier Increase"}</Button></>}><ReasonField value={reason} onChange={setReason} label="Escalation reason" /></Modal>
       <Modal open={dialog === "resolve"} title="Resolve escalation" description="A resolution note is required and will be added to the audit history." onClose={() => setDialog(null)} footer={<><Button variant="secondary" onClick={() => setDialog(null)}>Cancel</Button><Button onClick={() => void submitDialog()} disabled={pending || !reason.trim()}>{pending ? "Resolving…" : "Resolve"}</Button></>}><ReasonField value={reason} onChange={setReason} label="Resolution note" /></Modal>

@@ -25,16 +25,9 @@ export const escalationRolePermissions: Record<EmployeeRole, RolePermissions> = 
   god: { viewTeam: true, transfer: true, tier2: true, tier3: true, close: true },
 };
 
-const clinicRoles = new Set<EmployeeRole>(["clinic-front-desk", "clinic-manager", "zonal-head", "doctor", "groomer"]);
-
-export function canViewEscalation(employee: Employee, item: Escalation): boolean {
-  if (item.reporter.id === employee.id || item.accountableOwner.id === employee.id || item.sharedEmployeeIds.includes(employee.id)) return true;
-  const permissions = escalationRolePermissions[employee.role];
-  if (employee.role === "central-management" || employee.role === "god") return true;
-  if (permissions.viewTeam && item.originatingDepartment === employee.department) return true;
-  if (permissions.viewTeam && item.responsibleDepartment === employee.department) return true;
-  if (clinicRoles.has(employee.role) && item.clinic && item.clinic === employee.assignment.replace(" Clinic", "")) return true;
-  return false;
+export function canViewEscalation(_employee: Employee, _item: Escalation): boolean {
+  // The Escalations route is already permission-gated by the module. Every module user can view every case.
+  return true;
 }
 
 export function canTransfer(employee: Employee, item: Escalation) {
@@ -54,8 +47,8 @@ export function canTransitionStatus(employee: Employee, item: Escalation, target
   return item.accountableOwner.id === employee.id || escalationRolePermissions[employee.role].viewTeam;
 }
 
-export function canComment(employee: Employee, item: Escalation) {
-  return canViewEscalation(employee, item);
+export function canComment(_employee: Employee, _item: Escalation) {
+  return true;
 }
 
 export function canCreateEscalation(employee: Employee) {

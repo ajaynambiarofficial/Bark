@@ -25,6 +25,7 @@ export interface AttachmentMetadata {
   size: number;
   type: string;
   driveFileId?: string | undefined;
+  previewDataUrl?: string | undefined;
 }
 
 export type ActivityType =
@@ -57,6 +58,7 @@ export interface EscalationComment {
   author: PersonSnapshot;
   body: string;
   visibility: CommentVisibility;
+  attachments: AttachmentMetadata[];
   createdAt: string;
 }
 

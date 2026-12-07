@@ -67,7 +67,7 @@ function mapRecord(source: ApiRecord, actor: Employee): Escalation {
     createdAt, updatedAt: new Date(String(row.updatedAt)).toISOString(), slaTargetMinutes: Math.max(1, Math.round((Date.parse(slaDueAt) - Date.parse(createdAt)) / 60_000)), slaDueAt,
     resolvedAt: row.resolvedAt ? new Date(String(row.resolvedAt)).toISOString() : undefined,
     attachments: (row.attachmentMetadata as AttachmentMetadata[] | undefined) ?? [],
-    comments: comments.map((comment) => ({ id: String(comment.id), author: person(comment.author, actor), body: String(comment.body), visibility: String(comment.visibility) as CommentVisibility, createdAt: new Date(String(comment.createdAt)).toISOString() })),
+    comments: comments.map((comment) => ({ id: String(comment.id), author: person(comment.author, actor), body: String(comment.body ?? ""), visibility: String(comment.visibility) as CommentVisibility, attachments: (comment.attachmentMetadata as AttachmentMetadata[] | undefined) ?? [], createdAt: new Date(String(comment.createdAt)).toISOString() })),
     activity: mappedActivity,
     ownershipHistory: history.map((entry) => ({ owner: person(entry.owner, actor), assignedBy: person(entry.assignedBy, actor), assignedAt: new Date(String(entry.assignedAt)).toISOString(), reason: String(entry.reason) })),
     sharedEmployeeIds: [reporter.id, owner.id], sharedDepartments: [String(row.originatingDepartment), String(row.responsibleDepartment)], requiresAssignment: false,
@@ -76,7 +76,13 @@ function mapRecord(source: ApiRecord, actor: Employee): Escalation {
 
 export const escalationApiService = {
   async listEscalations(actor: Employee): Promise<Escalation[]> {
-    const rows = await request<ApiRecord[]>("/escalations?limit=100");
+    const pageSize = 1000;
+    const rows: ApiRecord[] = [];
+    for (let offset = 0; ; offset += pageSize) {
+      const page = await request<ApiRecord[]>(`/escalations?limit=${pageSize}&offset=${offset}`);
+      rows.push(...page);
+      if (page.length < pageSize) break;
+    }
     return rows.map((row) => mapRecord(row, actor));
   },
   async getEscalationById(id: string, actor: Employee): Promise<Escalation> {
@@ -115,9 +121,17 @@ export const escalationApiService = {
     await request(`/escalations/${encodeURIComponent(id)}/tier`, { method: "POST", body: JSON.stringify({ tier, reason }) });
     return this.getEscalationById(id, actor);
   },
-  async addEscalationComment(id: string, body: string, visibility: CommentVisibility, actor: Employee): Promise<Escalation> {
-    await request(`/escalations/${encodeURIComponent(id)}/comments`, { method: "POST", body: JSON.stringify({ body, visibility }) });
+  async addEscalationComment(id: string, body: string, visibility: CommentVisibility, actor: Employee, attachments: AttachmentMetadata[] = []): Promise<Escalation> {
+    const safeAttachments = attachments.map(({ id: attachmentId, name, size, type }) => ({ id: attachmentId, name, size, type }));
+    await request(`/escalations/${encodeURIComponent(id)}/comments`, { method: "POST", body: JSON.stringify({ body, visibility, attachments: safeAttachments }) });
     return this.getEscalationById(id, actor);
+  },
+  async uploadCommentAttachment(escalationId: string, commentId: string, attachment: AttachmentMetadata, file: File): Promise<AttachmentMetadata> {
+    const url = `${dataSources.internalApi.baseUrl}/escalations/${encodeURIComponent(escalationId)}/comments/${encodeURIComponent(commentId)}/attachments/${encodeURIComponent(attachment.id)}`;
+    const response = await fetch(url, { method: "POST", credentials: "include", headers: { "content-type": file.type, "x-file-name": encodeURIComponent(file.name) }, body: file });
+    const body = await response.json().catch(() => null) as { data?: AttachmentMetadata; error?: { message?: string } } | null;
+    if (!response.ok || !body?.data) throw new Error(body?.error?.message ?? "The comment photo upload failed.");
+    return body.data;
   },
   async getEligibleOwners(): Promise<Employee[]> {
     return (await request<ApiPerson[]>("/escalations/owners")).map((value) => ({ id: value.id, displayName: value.displayName ?? "", email: value.email ?? "", role: (value.role ?? "central-management") as Employee["role"], roleLabel: value.roleLabel ?? value.role ?? "", department: value.department ?? "", assignment: value.assignment ?? "", accountStatus: "active" }));

@@ -9,7 +9,6 @@ import { ApiError } from "../lib/errors.js";
 import { parseQuery } from "../lib/validation.js";
 import { createAuthorizationUrl, storeOAuthState } from "../services/gmail-api.service.js";
 import { escalationSheetTabs, pendingEscalationSheetCount, queueAllEscalationSheetRows, readEscalationSheetRows, wakeEscalationSheetSync } from "../services/escalation-sheet-sync.service.js";
-import type { AuthPrincipal } from "../auth/types.js";
 
 const router = Router();
 const daysSchema = z.object({ days: z.enum(["30", "90", "365", "all"]).default("90") });
@@ -21,16 +20,6 @@ function issueLabel(row: string[]) {
 function areaLabel(value: string) {
   const labels: Record<string, string> = { ticket: "On Clinic Sales", clinicsales: "On Clinic Sales", clinicops: "On Clinic Ops" };
   return labels[value.toLowerCase()] ?? (value || "Unspecified");
-}
-
-function canViewRow(row: string[], actor: AuthPrincipal) {
-  if (actor.permissions.has("escalations:manage:any")) return true;
-  const reporterId = row[17] ?? "";
-  const ownerId = row[20] ?? "";
-  const clinicId = row[15] ?? "";
-  if (reporterId === actor.userId || ownerId === actor.userId || (clinicId && actor.clinicIds.includes(clinicId))) return true;
-  return (actor.permissions.has("escalations:assign") || actor.permissions.has("dashboard:view:team"))
-    && [row[21], row[22]].includes(actor.department);
 }
 
 function countBy(rows: string[][], key: (row: string[]) => string) {
@@ -79,11 +68,9 @@ router.post("/sheets/sync", requirePermission("admin:users"), async (_request, r
 
 router.get("/analytics", requirePermission("escalations:view"), async (request, response) => {
   const input = parseQuery(request, daysSchema);
-  const actor = request.auth!;
   const raw = await readEscalationSheetRows();
   const allRows = [...raw.escalationsRows, ...raw.featureRows, ...raw.bugRows]
-    .filter((row) => row.length > 0 && Boolean(row[0]) && !row[34])
-    .filter((row) => canViewRow(row, actor));
+    .filter((row) => row.length > 0 && Boolean(row[0]) && !row[34]);
   const cutoff = input.days === "all" ? null : new Date(Date.now() - Number(input.days) * 86_400_000);
   const rows = cutoff ? allRows.filter((row) => { const created = new Date(row[27] ?? ""); return Number.isFinite(created.getTime()) && created >= cutoff; }) : allRows;
   const resolved = rows.filter((row) => ["resolved", "closed"].includes((row[25] ?? "").toLowerCase()));

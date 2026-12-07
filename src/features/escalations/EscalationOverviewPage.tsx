@@ -1,4 +1,4 @@
-import { AlertTriangle, ArrowDownUp, Clock3, Inbox, Plus, RotateCcw, Search, UserCheck } from "lucide-react";
+import { AlertTriangle, ArrowDownUp, BarChart3, ChevronDown, Clock3, Inbox, Plus, RotateCcw, Search, UserCheck } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import { useAuth } from "../../auth/AuthContext";
@@ -32,6 +32,7 @@ export function EscalationOverviewPage() {
   const [view, setView] = useState<EscalationView>("all");
   const [filters, setFilters] = useState(initialFilters);
   const [sortAscending, setSortAscending] = useState(false);
+  const [analyticsOpen, setAnalyticsOpen] = useState(false);
   const [page, setPage] = useState(1);
   const pageSize = 8;
 
@@ -80,17 +81,23 @@ export function EscalationOverviewPage() {
     <div className="space-y-6">
       <PageHeader eyebrow="Operations" title="Escalations" description="Track, manage, and resolve operational issues across teams." action={canCreateEscalation(employee) ? <div className="flex flex-wrap gap-2"><Button variant="secondary" onClick={() => navigate("/escalations/feature-request")}>Feature Request</Button><Button variant="secondary" onClick={() => navigate("/escalations/new?mode=standard&kind=bug")}>Report Bug</Button><Button icon={<Plus size={17} />} onClick={() => navigate("/escalations/new")}>New Escalation</Button></div> : undefined} />
 
-      <section aria-label="Escalation summary" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {[
-          { label: "Open", value: metrics.open, icon: Inbox, tone: "text-info bg-info-soft" },
-          { label: "Assigned to Me", value: metrics.assigned, icon: UserCheck, tone: "text-brand-strong bg-brand-soft" },
-          { label: "Awaiting Response", value: metrics.awaiting, icon: Clock3, tone: "text-warning bg-warning-soft" },
-          { label: "SLA Breached", value: metrics.breached, icon: AlertTriangle, tone: "text-error bg-error-soft" },
-        ].map(({ label, value, icon: Icon, tone }) => <Card key={label} className="flex items-center gap-4 p-4"><span className={`grid size-10 place-items-center rounded-[var(--radius-md)] ${tone}`}><Icon size={19} /></span><div><p className="text-2xl font-semibold tracking-tight text-primary">{value}</p><p className="text-xs font-medium text-muted">{label}</p></div></Card>)}
-      </section>
-
-      <section aria-label="Issue analytics" className="rounded-[var(--radius-lg)] border border-default bg-surface p-4 sm:p-5">
-        <IssueAnalyticsPanel />
+      <section aria-label="Issue analytics" className="overflow-hidden rounded-[var(--radius-lg)] border border-default bg-surface">
+        <button type="button" aria-expanded={analyticsOpen} aria-controls="escalation-analytics-panel" onClick={() => setAnalyticsOpen((open) => !open)} className="flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus sm:px-5">
+          <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-brand-soft text-brand-strong"><BarChart3 size={18} aria-hidden="true" /></span>
+          <span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-primary">Issue analytics</span><span className="mt-0.5 block text-xs text-secondary">Trends and reports across escalations, feature requests, and bugs</span></span>
+          <ChevronDown size={18} className={`shrink-0 text-muted transition-transform ${analyticsOpen ? "rotate-180" : ""}`} aria-hidden="true" />
+        </button>
+        {analyticsOpen && <div id="escalation-analytics-panel" className="space-y-5 border-t border-default p-4 sm:p-5">
+          <section aria-label="Escalation summary" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {[
+              { label: "Open", value: metrics.open, icon: Inbox, tone: "text-info bg-info-soft" },
+              { label: "Assigned to Me", value: metrics.assigned, icon: UserCheck, tone: "text-brand-strong bg-brand-soft" },
+              { label: "Awaiting Response", value: metrics.awaiting, icon: Clock3, tone: "text-warning bg-warning-soft" },
+              { label: "SLA Breached", value: metrics.breached, icon: AlertTriangle, tone: "text-error bg-error-soft" },
+            ].map(({ label, value, icon: Icon, tone }) => <Card key={label} className="flex items-center gap-4 p-4"><span className={`grid size-10 place-items-center rounded-[var(--radius-md)] ${tone}`}><Icon size={19} /></span><div><p className="text-2xl font-semibold tracking-tight text-primary">{value}</p><p className="text-xs font-medium text-muted">{label}</p></div></Card>)}
+          </section>
+          <IssueAnalyticsPanel />
+        </div>}
       </section>
 
       <Card className="overflow-hidden">
