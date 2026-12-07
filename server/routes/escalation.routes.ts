@@ -222,7 +222,7 @@ router.post("/:id/comments/:commentId/attachments/:attachmentId", requirePermiss
   try {
     await db.transaction(async (transaction) => {
       await transaction.update(escalationComments).set({
-        attachmentMetadata: sql`CASE WHEN EXISTS (SELECT 1 FROM jsonb_array_elements(${escalationComments.attachmentMetadata}) AS attachment(value) WHERE attachment.value->>'id' = ${attachmentId}) THEN (SELECT jsonb_agg(CASE WHEN attachment.value->>'id' = ${attachmentId} THEN attachment.value || jsonb_build_object('driveFileId', ${driveFile.id}) ELSE attachment.value END) FROM jsonb_array_elements(${escalationComments.attachmentMetadata}) AS attachment(value)) ELSE ${escalationComments.attachmentMetadata} || ${JSON.stringify([updatedMetadata])}::jsonb END`,
+        attachmentMetadata: sql`CASE WHEN EXISTS (SELECT 1 FROM jsonb_array_elements(${escalationComments.attachmentMetadata}) AS attachment(value) WHERE attachment.value->>'id' = ${attachmentId}) THEN (SELECT jsonb_agg(CASE WHEN attachment.value->>'id' = ${attachmentId} THEN attachment.value || jsonb_build_object('driveFileId', ${driveFile.id}::text) ELSE attachment.value END) FROM jsonb_array_elements(${escalationComments.attachmentMetadata}) AS attachment(value)) ELSE ${escalationComments.attachmentMetadata} || ${JSON.stringify([updatedMetadata])}::jsonb END`,
       }).where(eq(escalationComments.id, commentId));
       await appendAudit(transaction, { actor, action: "escalation.comment_photo_uploaded", entityType: "escalation", entityId: id, newValue: { commentId, attachmentId, name, size: content.length }, requestId: request.requestId, ipAddress: request.ip });
     });
