@@ -4,6 +4,7 @@ import { useAuth } from "../../auth/AuthContext";
 import { Sidebar } from "./Sidebar";
 import { TopHeader } from "./TopHeader";
 import { ProductTour } from "../onboarding/ProductTour";
+import { NovaChatWidget } from "./NovaChatWidget";
 
 const SIDEBAR_KEY = "bark.sidebar.collapsed";
 
@@ -47,6 +48,7 @@ export function AppShell() {
         </main>
       </div>
       <ProductTour onOpenMobileNav={openMobileNavigation} onCloseMobileNav={closeMobileNavigation} />
+      <NovaChatWidget />
     </div>
   );
 }
