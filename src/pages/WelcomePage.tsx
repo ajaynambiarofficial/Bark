@@ -70,8 +70,10 @@ export function WelcomePage() {
   const { employee } = useAuth();
   if (!employee) return null;
   const role = roleDefinitions[employee.role];
-  const isSalesAgent = employee.role === "sales-agent";
-  const isOutsourceAgent = employee.role === "outsource-agent";
+  const emailDomain = employee.email.trim().toLowerCase().split("@").at(-1) ?? "";
+  const isStarwalkAgent = emailDomain === "starwalkspl.com";
+  const isSalesAgent = employee.role === "sales-agent" && !isStarwalkAgent;
+  const isOutsourceAgent = employee.role === "outsource-agent" || isStarwalkAgent;
   const canViewRoster = isSalesAgent || isOutsourceAgent;
   const firstName = employee.displayName.replace(/^Dr\.\s+/, "").split(" ")[0] ?? employee.displayName;
 

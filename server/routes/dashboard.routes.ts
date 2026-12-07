@@ -28,8 +28,13 @@ router.get("/leaderboard-agents", requirePermission("dashboard:view:self"), asyn
 });
 
 router.get("/external-productivity-agents", requirePermission("dashboard:view:external-productivity"), async (_request, response) => {
-  const activeUsers = await db.select({ email: users.email, displayName: users.displayName })
-    .from(users).where(eq(users.accountStatus, "active"));
+  const [activeUsers, outsourceAgents] = await Promise.all([
+    db.select({ email: users.email, displayName: users.displayName })
+      .from(users).where(eq(users.accountStatus, "active")),
+    db.select({ email: users.email, displayName: users.displayName })
+      .from(users).innerJoin(roles, eq(users.roleId, roles.id))
+      .where(and(eq(users.accountStatus, "active"), eq(roles.key, "outsource-agent"))),
+  ]);
   const isExternalAccount = ({ email }: { email: string }) => {
     const domain = email.trim().toLowerCase().split("@").at(-1) ?? "";
     const isCompanyDomain = ["supertails.com", "supertails.in"].some((companyDomain) => domain === companyDomain || domain.endsWith(`.${companyDomain}`));
@@ -38,7 +43,7 @@ router.get("/external-productivity-agents", requirePermission("dashboard:view:ex
   const accountMatchKeys = (account: { email: string; displayName: string }) => [account.displayName, account.email.split("@")[0] ?? ""]
     .map((value) => value.toLocaleLowerCase().replace(/[^a-z0-9]/g, "")).filter(Boolean);
   const companyMatchKeys = new Set(activeUsers.filter((account) => !isExternalAccount(account)).flatMap(accountMatchKeys));
-  const matchKeys = activeUsers.filter(isExternalAccount).flatMap(accountMatchKeys).filter((key) => !companyMatchKeys.has(key));
+  const matchKeys = outsourceAgents.filter(isExternalAccount).flatMap(accountMatchKeys).filter((key) => !companyMatchKeys.has(key));
   response.json({ data: [...new Set(matchKeys)] });
 });
 
