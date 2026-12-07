@@ -18,6 +18,17 @@ const views: { id: EscalationView; label: string }[] = [
   { id: "all", label: "All Escalations" }, { id: "raised", label: "Raised by Me" }, { id: "assigned", label: "Assigned to Me" },
   { id: "team", label: "My Team" }, { id: "action", label: "Awaiting My Action" },
 ];
+const sections = [
+  { id: "escalation", label: "Escalations" },
+  { id: "bug", label: "Bugs and Issues" },
+  { id: "feature", label: "Feature Requests" },
+] as const;
+type IssueSection = typeof sections[number]["id"];
+
+function getIssueSection(item: Escalation): IssueSection {
+  if (item.issueType === "escalation") return "escalation";
+  return item.issueSubtype.toLowerCase().includes("feature") || item.title.toLowerCase().startsWith("feature request") ? "feature" : "bug";
+}
 
 function formatDate(value: string) {
   return new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(value));
@@ -30,6 +41,7 @@ export function EscalationOverviewPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<EscalationView>("all");
+  const [section, setSection] = useState<IssueSection>("escalation");
   const [filters, setFilters] = useState(initialFilters);
   const [sortAscending, setSortAscending] = useState(false);
   const [analyticsOpen, setAnalyticsOpen] = useState(false);
@@ -48,6 +60,7 @@ export function EscalationOverviewPage() {
     if (!employee) return [];
     const query = filters.search.trim().toLowerCase();
     const selected = items.filter((item) => {
+      if (getIssueSection(item) !== section) return false;
       if (view === "raised" && item.reporter.id !== employee.id) return false;
       if (view === "assigned" && item.accountableOwner.id !== employee.id) return false;
       if (view === "team" && item.originatingDepartment !== employee.department && item.responsibleDepartment !== employee.department) return false;
@@ -62,9 +75,9 @@ export function EscalationOverviewPage() {
       return true;
     });
     return selected.sort((a, b) => (sortAscending ? 1 : -1) * (new Date(a.updatedAt).getTime() - new Date(b.updatedAt).getTime()));
-  }, [employee, filters, items, sortAscending, view]);
+  }, [employee, filters, items, section, sortAscending, view]);
 
-  useEffect(() => setPage(1), [filters, view]);
+  useEffect(() => setPage(1), [filters, section, view]);
   if (!employee) return null;
   const metrics = {
     open: items.filter((item) => !["Resolved", "Closed"].includes(item.status)).length,
@@ -102,6 +115,14 @@ export function EscalationOverviewPage() {
 
       <Card className="overflow-hidden">
         <div className="border-b border-default px-4 pt-4 sm:px-5">
+          <div className="flex gap-1 overflow-x-auto" role="tablist" aria-label="Issue type sections">
+            {sections.map((item) => {
+              const count = items.filter((record) => getIssueSection(record) === item.id).length;
+              return <button key={item.id} type="button" role="tab" aria-selected={section === item.id} onClick={() => setSection(item.id)} className={`min-h-10 shrink-0 border-b-2 px-3 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${section === item.id ? "border-brand text-brand-strong" : "border-transparent text-muted hover:text-primary"}`}>{item.label}<span className="ml-2 rounded-full bg-subtle px-2 py-0.5 text-xs">{count}</span></button>;
+            })}
+          </div>
+        </div>
+        <div className="border-b border-default px-4 pt-4 sm:px-5">
           <div className="flex gap-1 overflow-x-auto" role="tablist" aria-label="Escalation views">
             {views.filter((item) => item.id !== "team" || escalationRolePermissions[employee.role].viewTeam).map((item) => <button key={item.id} type="button" role="tab" aria-selected={view === item.id} onClick={() => setView(item.id)} className={`min-h-10 shrink-0 border-b-2 px-3 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${view === item.id ? "border-brand text-brand-strong" : "border-transparent text-muted hover:text-primary"}`}>{item.label}</button>)}
           </div>
@@ -125,11 +146,11 @@ export function EscalationOverviewPage() {
         </div>
 
         {error && <p role="alert" className="m-5 rounded-[var(--radius-md)] border border-error-border bg-error-soft p-4 text-sm text-error">{error}</p>}
-        {loading ? <div className="space-y-2 p-5" aria-label="Loading escalations">{[1,2,3,4].map((row) => <div key={row} className="h-16 animate-pulse rounded-[var(--radius-md)] bg-subtle motion-reduce:animate-none" />)}</div> : paged.length === 0 ? <EmptyState icon={Search} title="No escalations found" description="Try another view or clear the current filters." /> : (
+        {loading ? <div className="space-y-2 p-5" aria-label="Loading escalations">{[1,2,3,4].map((row) => <div key={row} className="h-16 animate-pulse rounded-[var(--radius-md)] bg-subtle motion-reduce:animate-none" />)}</div> : paged.length === 0 ? <EmptyState icon={Search} title={`No ${sections.find((item) => item.id === section)?.label.toLowerCase()} found`} description="Try another view or clear the current filters." /> : (
           <>
             <div className="hidden overflow-x-auto lg:block">
               <table className="w-full min-w-[1180px] border-collapse text-left text-sm">
-                <thead className="bg-subtle text-xs font-semibold text-muted"><tr>{["Escalation ID", "Issue / Category", "Raised By", "Clinic / Department", "Accountable Owner", "Tier", "Priority", "Status", "SLA Remaining"].map((header) => <th key={header} scope="col" className="px-4 py-3">{header}</th>)}<th scope="col" className="px-4 py-3"><button type="button" onClick={() => setSortAscending((current) => !current)} className="inline-flex items-center gap-1 hover:text-primary">Last Updated <ArrowDownUp size={13} /></button></th></tr></thead>
+                <thead className="bg-subtle text-xs font-semibold text-muted"><tr>{[section === "escalation" ? "Escalation ID" : "Issue ID", "Issue / Category", "Raised By", "Clinic / Department", "Accountable Owner", "Tier", "Priority", "Status", "SLA Remaining"].map((header) => <th key={header} scope="col" className="px-4 py-3">{header}</th>)}<th scope="col" className="px-4 py-3"><button type="button" onClick={() => setSortAscending((current) => !current)} className="inline-flex items-center gap-1 hover:text-primary">Last Updated <ArrowDownUp size={13} /></button></th></tr></thead>
                 <tbody className="divide-y divide-default">{paged.map((item) => <tr key={item.id} tabIndex={0} onClick={() => navigate(`/escalations/${item.id}`)} onKeyDown={(event) => { if (event.key === "Enter") navigate(`/escalations/${item.id}`); }} className="cursor-pointer bg-surface transition-colors hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"><td className="px-4 py-3 font-semibold text-brand-strong">{item.reference ?? item.id}</td><td className="max-w-[230px] px-4 py-3"><p className="truncate font-semibold text-primary">{item.title}</p><p className="mt-0.5 text-xs text-muted">{categoryDefinitionsLabel(item.category)}</p></td><td className="px-4 py-3 text-secondary">{item.reporter.displayName}</td><td className="px-4 py-3 text-secondary">{item.clinic ?? item.responsibleDepartment}</td><td className="px-4 py-3 text-secondary">{item.accountableOwner.displayName}</td><td className="px-4 py-3"><TierBadge tier={item.tier} /></td><td className="px-4 py-3"><PriorityBadge priority={item.priority} /></td><td className="px-4 py-3"><StatusBadge status={item.status} /></td><td className="px-4 py-3"><SlaIndicator item={item} /></td><td className="whitespace-nowrap px-4 py-3 text-xs text-muted">{formatDate(item.updatedAt)}</td></tr>)}</tbody>
               </table>
             </div>
