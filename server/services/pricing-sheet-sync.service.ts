@@ -1,7 +1,7 @@
 import { asc, eq } from "drizzle-orm";
 import { env } from "../config/env.js";
 import { db } from "../db/client.js";
-import { catalogSyncState, services } from "../db/schema.js";
+import { catalogSyncState, clinicServices, clinics, services } from "../db/schema.js";
 import { logger } from "../lib/logger.js";
 import { getGoogleSheetsAccessToken } from "./gmail-api.service.js";
 
@@ -178,9 +178,10 @@ export async function syncPricingWorkbook() {
   running = true;
   try {
     const token = await getGoogleSheetsAccessToken(env.pricingSpreadsheetId);
-    const [sheetRows, dbRows, states] = await Promise.all([
+    const [sheetRows, dbRows, activeClinics, states] = await Promise.all([
       Promise.all(tabs.map(async (sheetName) => ({ sheetName, rows: await readTab(sheetName, token) }))),
       db.select().from(services),
+      db.select({ id: clinics.id }).from(clinics).where(eq(clinics.active, true)),
       db.select().from(catalogSyncState),
     ]);
     const dbBySku = new Map(dbRows.map((row) => [row.sku, row]));
@@ -238,6 +239,14 @@ export async function syncPricingWorkbook() {
       const duplicateOfSheetRow = sheetServiceKeys.has(serviceKey(service.name, service.category));
       if (staleSyncedRow || duplicateOfSheetRow) {
         await db.update(services).set({ active: false, updatedAt: new Date() }).where(eq(services.sku, service.sku));
+      }
+    }
+
+    if (activeClinics.length) {
+      for (const sku of sheetServiceSkus) {
+        const service = dbBySku.get(sku);
+        if (!service?.active) continue;
+        await db.insert(clinicServices).values(activeClinics.map(({ id }) => ({ clinicId: id, serviceId: service.id }))).onConflictDoNothing();
       }
     }
   } catch (error) {

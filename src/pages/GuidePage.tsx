@@ -9,6 +9,7 @@ const ClinicMap = lazy(() => import("../features/guide/ClinicMap").then((module)
 type GuideTab = "packages" | "services" | "contacts" | "locations" | "map" | "discounts" | "brochures" | "package-holders" | "faq" | "sops";
 type PackageCategory = "all" | "wellness" | "grooming";
 type ServiceCategory = "consultation" | "vaccination" | "grooming" | "procedures" | "surgery" | "laboratory";
+type ServiceFilter = "all" | ServiceCategory;
 
 interface WellnessItem {
   name: string;
@@ -61,7 +62,8 @@ const brochures = [
   { title: "Grooming", description: "Grooming packages and service information.", href: "/brochures/grooming.pdf" },
 ];
 
-const serviceTabs: { id: ServiceCategory; label: string }[] = [
+const serviceTabs: { id: ServiceFilter; label: string }[] = [
+  { id: "all", label: "All services" },
   { id: "consultation", label: "Consultation" },
   { id: "vaccination", label: "Vaccination" },
   { id: "grooming", label: "Grooming" },
@@ -93,6 +95,16 @@ function PriceBreakdown({ metadata }: { metadata: Record<string, unknown> }) {
   return <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-default pt-3 sm:grid-cols-3">{prices.map(({ label, value }) => <div key={label}><dt className="text-[10px] leading-4 text-muted">{label}</dt><dd className="text-xs font-semibold text-primary">{rupees(value)}</dd></div>)}</dl>;
 }
 const serviceDisplayName = (service: CatalogService) => service.name.trim() === service.sku ? String(service.metadata.sourceService ?? "").trim() || service.name : service.name;
+function serviceCategoryFor(service: CatalogService): ServiceCategory | null {
+  const text = `${service.category} ${service.name} ${service.sku}`;
+  if (/vaccin|immuni[sz]/i.test(text)) return "vaccination";
+  if (/groom|bath|express|trim|add-on/i.test(text) || /^(NSGR|BARK-GROOM-)/i.test(service.sku)) return "grooming";
+  if (/surger|neuter|spay/i.test(text) || service.sku.startsWith("BARK-SURGERIES-")) return "surgery";
+  if (/laborator|diagnostic|blood test|test panel|lab test/i.test(text) || /^(DTLA|TMLA)/i.test(service.sku)) return "laboratory";
+  if (/procedure/i.test(text)) return "procedures";
+  if (/consult|health.?check/i.test(text) || /^(DTECGP|CONSULT)/i.test(service.sku)) return "consultation";
+  return null;
+}
 const matches = (query: string, ...values: (string | number | undefined)[]) => {
   const normalized = query.trim().toLowerCase();
   return !normalized || values.some((value) => String(value ?? "").toLowerCase().includes(normalized));
@@ -207,7 +219,7 @@ function PackageSection() {
 }
 
 function ServiceSection() {
-  const [category, setCategory] = useState<ServiceCategory>("consultation");
+  const [category, setCategory] = useState<ServiceFilter>("all");
   const [services, setServices] = useState<CatalogService[]>([]);
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
@@ -229,20 +241,22 @@ function ServiceSection() {
   const selectedServices = useMemo(() => services.filter((service) => {
     const serviceCategory = service.category.toLowerCase();
     const isSubscriptionPackage = service.sku.startsWith("GROOM-PKG-") || serviceCategory === "grooming subscription";
-    const categoryMatch = category === "consultation" ? serviceCategory === "consultation"
-      : category === "vaccination" ? serviceCategory.startsWith("vaccination")
-        : category === "grooming" ? (service.sku.startsWith("NSGR") || service.sku.startsWith("BARK-GROOM-") || /groom|bath|express|trim|add-on/i.test(serviceCategory))
-          : category === "procedures" ? serviceCategory === "procedures"
-            : category === "surgery" ? serviceCategory.startsWith("surgery")
-              : serviceCategory.startsWith("laboratory");
+    const categoryMatch = category === "all" ? true
+      : category === "consultation" ? serviceCategory === "consultation"
+        : category === "vaccination" ? serviceCategory.startsWith("vaccination")
+          : category === "grooming" ? (service.sku.startsWith("NSGR") || service.sku.startsWith("BARK-GROOM-") || /groom|bath|express|trim|add-on/i.test(serviceCategory))
+            : category === "procedures" ? serviceCategory === "procedures"
+              : category === "surgery" ? serviceCategory.startsWith("surgery")
+                : serviceCategory.startsWith("laboratory");
     return !isSubscriptionPackage && categoryMatch && matches(query, serviceDisplayName(service), service.sku, service.category, service.description, String(service.metadata.notes ?? ""));
   }).sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name)), [category, query, services]);
   const bestSellingServices = category === "grooming" ? selectedServices.filter((service) => /\bbest\s*selling\b/i.test(String(service.metadata.notes ?? ""))) : [];
   const regularServices = category === "grooming" ? selectedServices.filter((service) => !/\bbest\s*selling\b/i.test(String(service.metadata.notes ?? ""))) : selectedServices;
   const renderServiceCard = (service: CatalogService) => {
-    const reference = category === "consultation" ? consultationReferences.find((item) => item.name.toLowerCase().includes("follow") === service.name.toLowerCase().includes("follow")) : undefined;
+    const cardCategory = category === "all" ? serviceCategoryFor(service) : category;
+    const reference = cardCategory === "consultation" ? consultationReferences.find((item) => item.name.toLowerCase().includes("follow") === service.name.toLowerCase().includes("follow")) : undefined;
     const description = service.description || reference?.desc;
-    const tone = serviceCardTone[category];
+    const tone = serviceCardTone[cardCategory ?? "procedures"];
     return <Card key={service.id} className={`flex h-full flex-col border-l-4 p-4 ${tone.border}`}><div className="flex items-start justify-between gap-3"><div className="min-w-0"><span className={`inline-flex rounded-full px-2 py-1 text-[10px] font-semibold ${tone.badge}`}>{service.category}</span><h3 className="mt-2 font-semibold text-primary">{serviceDisplayName(service)}</h3></div><div className="shrink-0 text-right"><span className="block text-[10px] text-muted">MRP</span><span className={`text-base font-bold ${tone.price}`}>{rupees(service.price)}</span></div></div><p className="mt-1 text-[11px] text-muted">SKU {service.sku}</p><PriceBreakdown metadata={service.metadata} />{description && <p className="mt-3 text-sm leading-5 text-secondary">{description}</p>}</Card>;
   };
 
