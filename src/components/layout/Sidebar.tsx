@@ -8,6 +8,7 @@ import { profileAvatarUrl } from "../../auth/avatar";
 import { canSendTeamEmail } from "../../auth/teamEmailAccess";
 import { useModuleVisibility } from "../../modules/ModuleVisibilityContext";
 import { canViewAgentStats } from "../../auth/agentStatsAccess";
+import { useNavigate } from "react-router";
 
 interface SidebarProps {
   employee: Employee;
@@ -25,6 +26,8 @@ export function Sidebar({
   onCloseMobile,
 }: SidebarProps) {
   const [isDesktop, setIsDesktop] = useState(() => window.matchMedia("(min-width: 1024px)").matches);
+  const navigate = useNavigate();
+  const logoTapRef = useRef({ count: 0, lastTap: 0 });
   const asideRef = useRef<HTMLElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
 
@@ -95,7 +98,14 @@ export function Sidebar({
   const nav = (
     <>
       <div className="flex h-[72px] items-center justify-between border-b border-default px-4">
-        <BarkLogo compact={collapsed} />
+        <button type="button" aria-label="Bark by Supertails" title="Bark by Supertails" onClick={() => {
+          const now = Date.now();
+          logoTapRef.current.count = now - logoTapRef.current.lastTap < 1500 ? logoTapRef.current.count + 1 : 1;
+          logoTapRef.current.lastTap = now;
+          if (logoTapRef.current.count >= 5) { logoTapRef.current.count = 0; navigate("/pacman"); }
+        }} className="rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
+          <BarkLogo compact={collapsed} />
+        </button>
         <button
           ref={closeButtonRef}
           type="button"

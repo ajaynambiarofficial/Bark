@@ -25,6 +25,7 @@ import { NoticeBoardPage } from "../pages/NoticeBoardPage";
 import { TeamEmailPage } from "../pages/TeamEmailPage";
 import { LeaderboardPage } from "../pages/LeaderboardPage";
 import { AgentStatsPage } from "../pages/AgentStatsPage";
+import { PacmanPage } from "../pages/PacmanPage";
 import { canViewAgentStats } from "../auth/agentStatsAccess";
 import { ModuleRoute, ModulesDisabledPage } from "../modules/ModuleRoute";
 
@@ -75,6 +76,7 @@ export const router = createBrowserRouter([
           { path: "/modules-disabled", element: <ModulesDisabledPage /> },
           { path: "/admin", element: <AdminControlPage /> },
           { path: "/profile", element: <ProfilePage /> },
+          { path: "/pacman", element: <PacmanPage /> },
           { path: "/escalations/new", element: <ModuleRoute moduleKey="team.escalations"><CreateEscalationPage /></ModuleRoute> },
           { path: "/escalations/feature-request", element: <ModuleRoute moduleKey="team.escalations"><FeatureRequestPage /></ModuleRoute> },
           { path: "/escalations/report-bug", element: <Navigate to="/escalations/new?mode=standard&kind=bug" replace /> },
