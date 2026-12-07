@@ -58,7 +58,7 @@ export function createApp() {
       response.setHeader("access-control-allow-credentials", "true");
       response.setHeader("vary", "Origin");
     }
-    response.setHeader("access-control-allow-headers", "content-type, x-request-id");
+    response.setHeader("access-control-allow-headers", "content-type, x-request-id, x-file-name");
     response.setHeader("access-control-allow-methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
     if (request.method === "OPTIONS") return response.sendStatus(origin && isTrustedOrigin(origin) ? 204 : 403);
     next();

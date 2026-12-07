@@ -129,8 +129,11 @@ export const escalationApiService = {
   async uploadCommentAttachment(escalationId: string, commentId: string, attachment: AttachmentMetadata, file: File): Promise<AttachmentMetadata> {
     const url = `${dataSources.internalApi.baseUrl}/escalations/${encodeURIComponent(escalationId)}/comments/${encodeURIComponent(commentId)}/attachments/${encodeURIComponent(attachment.id)}`;
     const response = await fetch(url, { method: "POST", credentials: "include", headers: { "content-type": file.type, "x-file-name": encodeURIComponent(file.name) }, body: file });
-    const body = await response.json().catch(() => null) as { data?: AttachmentMetadata; error?: { message?: string } } | null;
-    if (!response.ok || !body?.data) throw new Error(body?.error?.message ?? "The comment photo upload failed.");
+    const body = await response.json().catch(() => null) as { data?: AttachmentMetadata; error?: { message?: string; requestId?: string } } | null;
+    if (!response.ok || !body?.data) {
+      const message = body?.error?.message ?? "The comment photo upload failed.";
+      throw new Error(body?.error?.requestId ? `${message} (Request ID: ${body.error.requestId})` : message);
+    }
     return body.data;
   },
   async getEligibleOwners(): Promise<Employee[]> {
