@@ -28,7 +28,7 @@ const common = ["dashboard:view:self", "bookings:view", "bookings:status:update"
 
 export const BUILT_IN_ROLE_PERMISSIONS: Record<keyof typeof BUILT_IN_ROLES, readonly string[]> = {
   "sales-agent": [...common, "bookings:create", "escalations:create"],
-  "outsource-agent": ["dashboard:view:self", "dashboard:view:external-productivity", "clinics:view", "services:view"],
+  "outsource-agent": ["dashboard:view:self", "dashboard:view:external-productivity", "clinics:view", "services:view", "escalations:view", "escalations:create", "escalations:comment"],
   "clinic-front-desk": [...common, "bookings:create", "bookings:update", "escalations:create"],
   doctor: common,
   groomer: [...common, "escalations:create"],
