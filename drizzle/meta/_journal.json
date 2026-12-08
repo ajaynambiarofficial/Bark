@@ -190,6 +190,13 @@
       "when": 1796700000000,
       "tag": "0026_enable_outsource_escalations",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796786400000,
+      "tag": "0027_remove_placeholder_surgery_service",
+      "breakpoints": true
     }
   ]
 }

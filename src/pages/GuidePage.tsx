@@ -177,22 +177,23 @@ function GroomingPackages({ query }: { query: string }) {
   }, []);
   const groomingServices = catalog.filter((service) => service.sku.startsWith("NSGR") || service.sku.startsWith("BARK-GROOM-") || /groom|bath|express|trim|add-on/i.test(service.category));
   const packageServices = groomingServices.filter((service) => service.sku.startsWith("GROOM-PKG-") || service.category === "Grooming Subscription");
-  const regularServices = groomingServices.filter((service) => !packageServices.includes(service));
+  // The Packages tab only shows bundled subscriptions; individual items belong in Service pricing.
+  const regularServices: CatalogService[] = [];
   const bestSellers = regularServices
     .filter((service) => /\bbest\s*selling\b/i.test(String(service.metadata.notes ?? "")))
     .filter((service) => matches(query, serviceDisplayName(service), service.sku, service.category, String(service.metadata.notes ?? "")))
     .sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name));
   const otherServices = regularServices.filter((service) => !/\bbest\s*selling\b/i.test(String(service.metadata.notes ?? "")));
   const groups = [...new Set(otherServices.map((service) => service.category))].sort((a, b) => a.localeCompare(b)).map((group) => ({ group, items: otherServices.filter((service) => service.category === group && matches(query, service.name, service.sku, service.category)) })).filter((group) => group.items.length);
-  const subscriptions = packageServices.filter((service) => matches(query, service.name, service.sku, String(service.metadata.availability ?? ""), String(service.metadata.petType ?? "")));
+  const subscriptions = packageServices.filter((service) => matches(query, service.name, service.sku, String(service.metadata.packageService ?? ""), String(service.metadata.availability ?? ""), String(service.metadata.petType ?? "")));
   if (loading) return <Card className="p-8 text-center text-sm text-secondary">Loading the service catalog…</Card>;
   if (error) return <Card className="p-5 text-sm text-error">{error}</Card>;
-  if (!bestSellers.length && !groups.length && !subscriptions.length) return <EmptyState title="No packages match" description="Try another search term or clear the search." />;
+  if (!subscriptions.length) return <EmptyState title="No grooming packages match" description="Try another search term or clear the search." />;
   return (
     <div className="space-y-5">
       {!!bestSellers.length && <section className="space-y-3"><div><h3 className="text-base font-semibold text-primary">Best selling grooming services</h3><p className="mt-1 text-sm text-secondary">Highlighted from the Grooming pricing sheet.</p></div><div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{bestSellers.map((item) => { const displayName = serviceDisplayName(item); return <article key={item.id} className="rounded-[var(--radius-md)] border border-brand bg-elevated p-4"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><span className="inline-flex rounded-full bg-brand-soft px-2 py-0.5 text-[10px] font-semibold text-brand-strong">Best selling · {item.category}</span><p className="mt-2 text-sm font-semibold text-primary">{displayName}</p></div><div className="shrink-0 text-right"><span className="block text-[10px] text-muted">MRP</span><span className="text-sm font-bold text-primary">{rupees(item.price)}</span></div></div>{displayName !== item.name && <p className="mt-1 text-[10px] text-muted">SKU {item.sku}</p>}<PriceBreakdown metadata={item.metadata} /></article>; })}</div></section>}
       {groups.map((group) => <section key={group.group} className="space-y-3"><h3 className="text-base font-semibold text-primary">{group.group}</h3><div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{group.items.map((item) => <article key={item.id} className="rounded-[var(--radius-md)] border border-default bg-elevated p-4"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="text-sm font-semibold text-primary">{item.name}</p><p className="mt-1 text-xs text-muted">SKU {item.sku}</p></div><div className="shrink-0 text-right"><span className="block text-[10px] text-muted">MRP</span><span className="text-sm font-bold text-primary">{rupees(item.price)}</span></div></div><PriceBreakdown metadata={item.metadata} /></article>)}</div></section>)}
-      {!!subscriptions.length && <section className="space-y-3"><div><h3 className="text-base font-semibold text-primary">Grooming subscriptions</h3><p className="mt-1 text-sm text-secondary">Bundle price, total individual-visit MRP, and per-visit rate from the pricing sheet.</p></div><div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">{subscriptions.map((item) => {
+      {!!subscriptions.length && <section className="space-y-3"><div><h3 className="text-base font-semibold text-primary">Grooming packages</h3><p className="mt-1 text-sm text-secondary">Package price, included visits, pet type, and per-visit rate from the grooming catalog.</p></div><div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">{subscriptions.map((item) => {
         const sessions = Number(item.metadata.sessions) || 1;
         const originalPrice = Number(item.metadata.originalPrice) || 0;
         const perVisitPrice = Number(item.metadata.pricePerVisit) || item.price / sessions;

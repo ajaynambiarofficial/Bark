@@ -85,6 +85,7 @@ function parseRow(sheetName: SheetName, raw: string[], index: number): ParsedRow
   if (!name || price === null) return null;
   const sku = values[map.sku]?.trim() ?? "";
   if (!sku || sku === "-") return null;
+  if (name.trim().toLowerCase() === "bark service name" && sku.toLowerCase() === "sku") return null;
   const durationRaw = map.duration >= 0 ? Number(values[map.duration]) : Number.NaN;
   const activeValue = map.active >= 0 ? values[map.active] ?? "" : "";
   const active = map.active < 0 || !activeValue ? true : !["false", "no", "0", "inactive"].includes(activeValue.trim().toLowerCase());
