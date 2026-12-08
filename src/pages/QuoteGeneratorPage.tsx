@@ -188,7 +188,7 @@ export function QuoteGeneratorPage() {
     <PageHeader eyebrow="Pawcare" title="Quote generator" description="Build a clinic service estimate, apply an approved discount, and print or save the quote." action={quote ? <Button variant="secondary" icon={<Printer size={15} />} onClick={() => window.print()} className="print:hidden">Print / Save PDF</Button> : undefined} />
     {error && <p role="alert" className="rounded-lg border border-error-border bg-error-soft p-3 text-sm text-error">{error}</p>}
 
-    <div className="grid gap-5 print:block">
+    <div className="grid gap-5 xl:grid-cols-[minmax(0,1.25fr)_minmax(380px,0.75fr)] print:block">
       <div className="space-y-5 print:hidden">
         <Card className="p-5">
           <div><h2 className="text-base font-semibold text-primary">Add clinic services</h2><p className="mt-1 text-sm text-secondary">Search the services offered at the selected clinic.</p></div>
