@@ -85,8 +85,8 @@ export async function loadMyRoster(displayName: string, email: string, signal?: 
   if (headerIndex < 0) throw new Error("The roster sheet does not contain the expected headers.");
   const headers = rows[headerIndex]!;
   const agencyColumn = headers.findIndex((cell) => cell.trim().toLowerCase() === "agency");
-  const nameColumn = 3;
-  if (headers[nameColumn]?.trim().toLowerCase() !== "name") throw new Error("The roster name column is not in column D as expected.");
+  const nameColumn = headers.findIndex((cell) => cell.trim().toLowerCase() === "name");
+  if (nameColumn < 0) throw new Error("The roster sheet does not contain a Name column.");
   const today = dateKeyInIndia();
   const wantedDates = [today, nextDateKey(today)];
   const dateColumns = new Map<string, number>();
