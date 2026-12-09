@@ -185,7 +185,29 @@ function GroomingPackages({ query }: { query: string }) {
     .sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name));
   const otherServices = regularServices.filter((service) => !/\bbest\s*selling\b/i.test(String(service.metadata.notes ?? "")));
   const groups = [...new Set(otherServices.map((service) => service.category))].sort((a, b) => a.localeCompare(b)).map((group) => ({ group, items: otherServices.filter((service) => service.category === group && matches(query, service.name, service.sku, service.category)) })).filter((group) => group.items.length);
-  const subscriptions = packageServices.filter((service) => matches(query, service.name, service.sku, String(service.metadata.packageService ?? ""), String(service.metadata.availability ?? ""), String(service.metadata.petType ?? "")));
+  const subscriptions = packageServices.filter((service) => matches(query, service.name, service.sku, String(service.metadata.packageService ?? ""), String(service.metadata.availability ?? ""), String(service.metadata.petType ?? "")))
+    .sort((a, b) => {
+      const petOrder = (service: CatalogService) => {
+        const text = `${service.metadata.petType ?? ""} ${service.sku}`.toLowerCase();
+        if (/cat/.test(text)) return 0;
+        if (/small/.test(text)) return 1;
+        if (/medium/.test(text)) return 2;
+        if (/large/.test(text)) return 3;
+        return 4;
+      };
+      const packageOrder = (service: CatalogService) => {
+        const text = `${service.metadata.packageService ?? ""} ${service.name} ${service.sku}`.toLowerCase();
+        if (/bath.?dry/.test(text)) return 0;
+        if (/complete|full.?groom/.test(text)) return 1;
+        return 2;
+      };
+      const availabilityOrder = (service: CatalogService) => String(service.metadata.availability ?? service.sku).toLowerCase().includes("week") ? 0 : 1;
+      return petOrder(a) - petOrder(b)
+        || packageOrder(a) - packageOrder(b)
+        || availabilityOrder(a) - availabilityOrder(b)
+        || (Number(a.metadata.sessions) || 0) - (Number(b.metadata.sessions) || 0)
+        || a.sku.localeCompare(b.sku);
+    });
   if (loading) return <Card className="p-8 text-center text-sm text-secondary">Loading the service catalog…</Card>;
   if (error) return <Card className="p-5 text-sm text-error">{error}</Card>;
   if (!subscriptions.length) return <EmptyState title="No grooming packages match" description="Try another search term or clear the search." />;
@@ -197,7 +219,7 @@ function GroomingPackages({ query }: { query: string }) {
         const sessions = Number(item.metadata.sessions) || 1;
         const originalPrice = Number(item.metadata.originalPrice) || 0;
         const perVisitPrice = Number(item.metadata.pricePerVisit) || item.price / sessions;
-        const savingsPercent = Number(item.metadata.savingsPercent) || (originalPrice > item.price ? Math.round((1 - item.price / originalPrice) * 100) : 0);
+        const savingsPercent = originalPrice > item.price ? Math.round((1 - item.price / originalPrice) * 100) : 0;
         const isAnyDay = String(item.metadata.availability ?? "Any day").toLowerCase() === "any day";
         const serviceTone = serviceCardTone.grooming;
         return <Card key={item.id} className={`group flex h-full flex-col overflow-hidden border border-default border-l-4 p-0 transition-all hover:-translate-y-0.5 hover:shadow-[var(--shadow-card)] ${serviceTone.border}`}><div className="flex items-start justify-between gap-3 border-b border-default bg-success-soft/50 px-4 py-3"><div className="min-w-0"><h4 className="truncate text-sm font-semibold text-primary">{String(item.metadata.packageService ?? item.name)}</h4><div className="mt-2 flex flex-wrap gap-1.5"><span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${isAnyDay ? "bg-info-soft text-info" : "bg-success-soft text-success"}`}>{isAnyDay ? "Any day" : "Weekdays"}</span><span className="rounded-full bg-subtle px-2 py-0.5 text-[10px] font-medium text-secondary">{sessions} visits</span><span className="rounded-full bg-warning-soft px-2 py-0.5 text-[10px] font-semibold text-warning">{String(item.metadata.petType ?? "All pets")}</span></div></div>{savingsPercent > 0 && <span className="shrink-0 rounded-full bg-success-soft px-2.5 py-1 text-[10px] font-bold text-success">Save {savingsPercent}%</span>}</div><div className="flex flex-1 flex-col px-4 py-3"><div className="flex items-end justify-between gap-3"><div><p className="text-[10px] font-semibold uppercase tracking-wide text-muted">Bundle price</p><strong className={`mt-0.5 block text-xl leading-7 ${serviceTone.price}`}>{rupees(item.price)}</strong></div>{originalPrice > item.price && <div className="text-right"><p className="text-[10px] text-muted">Individual visit MRP</p><span className="text-sm text-muted line-through">{rupees(originalPrice)}</span></div>}</div><div className="mt-3 flex items-center justify-between rounded-lg bg-success-soft/70 px-3 py-2 text-xs"><span className="font-medium text-success">Per visit</span><strong className="text-success">{rupees(perVisitPrice)}</strong></div><p className="mt-2 truncate text-[10px] text-muted" title={item.sku}>SKU {item.sku}</p></div></Card>;

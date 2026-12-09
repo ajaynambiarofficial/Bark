@@ -100,7 +100,7 @@ function parseRow(sheetName: SheetName, raw: string[], index: number): ParsedRow
         petType: values[5] ?? "",
         originalPrice: amount(values[7] ?? ""),
         pricePerVisit: amount(values[9] ?? ""),
-        savingsPercent: Math.round((amount(values[10] ?? "") ?? 0) * 10_000) / 100,
+        savingsPercent: (() => { const value = amount(values[10] ?? "") ?? 0; return Math.round((value > 0 && value <= 1 ? value * 100 : value) * 10) / 10; })(),
         availability: /anyday/i.test(sourceCategory) ? "Any day" : "Weekdays",
       });
     } else {

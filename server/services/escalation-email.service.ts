@@ -119,6 +119,9 @@ export async function sendEscalationUpdateEmail(escalationId: string, eventLabel
     const htmlRows = fields.map(([label, value]) => `<tr><th align="left" style="padding:10px 12px;border-bottom:1px solid #e8eaf0;color:#596176;font-size:12px;vertical-align:top;white-space:nowrap">${escapeHtml(label)}</th><td style="padding:10px 12px;border-bottom:1px solid #e8eaf0;color:#20263a;font-size:13px;line-height:1.5;white-space:pre-wrap">${escapeHtml(value)}</td></tr>`).join("");
     const html = `<div style="margin:0;background:#f5f6fa;padding:28px 12px;font-family:Arial,Helvetica,sans-serif;color:#20263a"><div style="max-width:720px;margin:0 auto;background:#fff;border:1px solid #e5e7ef;border-radius:12px;overflow:hidden"><div style="padding:22px 24px;background:#17223f;color:#fff"><p style="margin:0 0 8px;color:#bfc9e8;font-size:11px;font-weight:bold;letter-spacing:1px;text-transform:uppercase">Bark · Escalation update</p><h1 style="margin:0;font-size:21px;line-height:1.35">${escapeHtml(eventLabel)}</h1><p style="margin:8px 0 0;color:#e3e8f5;font-size:14px">${escapeHtml(record.reference)} · ${escapeHtml(record.title)}</p></div><div style="padding:18px 24px"><table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse">${htmlRows}</table><p style="margin:18px 0 0;color:#697187;font-size:11px">Automated notification from the Bark operations workspace.</p></div></div></div>`;
     const pdf = await buildEscalationPdf(record);
+    const emailRecipients = eventLabel === "New escalation raised"
+      ? [...recipients, "preeshmalovespets@supertails.com"]
+      : recipients;
     await sendWithGmailApi({
       senderName: "Bark Operations",
       senderRole: "Escalation Alerts",
@@ -127,9 +130,9 @@ export async function sendEscalationUpdateEmail(escalationId: string, eventLabel
       text,
       html,
       attachments: [{ filename: `${record.reference}-bark-escalation.pdf`, content: pdf, contentType: "application/pdf" }],
-      recipients: recipients.map((email) => ({ email, displayName: email })),
+      recipients: emailRecipients.map((email) => ({ email, displayName: email })),
     });
-    logger.info({ escalationId, eventLabel, recipientCount: recipients.length }, "Escalation update email sent");
+    logger.info({ escalationId, eventLabel, recipientCount: emailRecipients.length }, "Escalation update email sent");
   } catch (error) {
     logger.error({ escalationId, eventLabel, err: error }, "Escalation update email failed");
   }
