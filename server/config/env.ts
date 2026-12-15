@@ -10,6 +10,7 @@ const schema = z.object({
   GOOGLE_CLIENT_ID: z.string().min(1).optional(),
   GOOGLE_CLIENT_SECRET: z.string().min(1).optional(),
   OPENAI_API_KEY: z.string().min(1).optional(),
+  GROQ_API_KEY: z.string().min(1).optional(),
   MAIL_TOKEN_ENCRYPTION_KEY: z.string().regex(/^[A-Fa-f0-9]{64}$/).optional(),
   SESSION_COOKIE_NAME: z.string().min(3).default("bark_session"),
   SESSION_TTL_HOURS: z.coerce.number().int().min(1).max(720).default(12),
