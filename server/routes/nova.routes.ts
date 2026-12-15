@@ -25,11 +25,13 @@ router.post("/chat", async (request, response) => {
     global ? db.select({ value: count() }).from(escalations).where(and(isNull(escalations.deletedAt), inArray(escalations.status, ["New", "Assigned", "In Progress", "Awaiting Response"]))) : Promise.resolve([{ value: null }]),
   ]);
   const facts: Record<string, unknown> = { date: start.toISOString().slice(0, 10), activeClinics: clinicCount[0]?.value ?? 0, ...(actor.roleKey === "outsource-agent" ? {} : { bookingsToday: bookingCount[0]?.value ?? 0 }), ...(global ? { openEscalations: openEscalations[0]?.value ?? 0 } : {}) };
+  let catalog: Array<{ name: string; category: string; description: string; price: string; durationMinutes: number | null; sku: string }> = [];
+  let clinicPrices: Array<{ clinic: string; service: string; price: number; durationMinutes: number | null }> = [];
   // Retrieve only relevant catalog records; never send the whole Bark database to the model.
   if (actor.permissions.has("services:view")) {
     const words = [...new Set(message.toLowerCase().split(/[^a-z0-9]+/).filter((word) => word.length >= 3))].slice(0, 6);
     const search = words.length ? or(...words.flatMap((word) => [ilike(services.name, `%${word}%`), ilike(services.category, `%${word}%`), ilike(services.description, `%${word}%`)])) : undefined;
-    const catalog = await db.select({ name: services.name, category: services.category, description: services.description, price: services.basePrice, durationMinutes: services.durationMinutes, sku: services.sku })
+    catalog = await db.select({ name: services.name, category: services.category, description: services.description, price: services.basePrice, durationMinutes: services.durationMinutes, sku: services.sku })
       .from(services).where(and(eq(services.active, true), ...(search ? [search] : []))).limit(12);
     facts.services = catalog.map((item) => ({ ...item, description: item.description.slice(0, 240) }));
     if (actor.permissions.has("clinics:view")) {
@@ -42,12 +44,26 @@ router.post("/chat", async (request, response) => {
         .from(offers).where(and(eq(offers.active, true), or(isNull(offers.startsAt), lt(offers.startsAt, now)), or(isNull(offers.endsAt), gt(offers.endsAt, now)), or(isNull(offers.clinicId), ...(allowedClinicIds.length ? [inArray(offers.clinicId, allowedClinicIds)] : [])))).limit(20);
       facts.activeOffers = currentOffers;
       if (allowedClinicIds.length) {
-        const prices = await db.select({ clinic: clinics.name, service: services.name, price: sql<number>`coalesce(${clinicServices.price}, ${services.basePrice})`.mapWith(Number), durationMinutes: sql<number | null>`coalesce(${clinicServices.durationMinutes}, ${services.durationMinutes})`.mapWith(Number) })
+        clinicPrices = await db.select({ clinic: clinics.name, service: services.name, price: sql<number>`coalesce(${clinicServices.price}, ${services.basePrice})`.mapWith(Number), durationMinutes: sql<number | null>`coalesce(${clinicServices.durationMinutes}, ${services.durationMinutes})`.mapWith(Number) })
           .from(clinicServices).innerJoin(services, eq(clinicServices.serviceId, services.id)).innerJoin(clinics, eq(clinicServices.clinicId, clinics.id))
           .where(and(inArray(clinicServices.clinicId, allowedClinicIds), eq(clinicServices.active, true), eq(services.active, true), ...(search ? [search] : []))).limit(20);
-        facts.clinicPrices = prices;
+        facts.clinicPrices = clinicPrices;
       }
     }
+  }
+  // Exact Bark facts do not need a paid model call.
+  if (/\b(price|pricing|cost|rate|charge|how much)\b/i.test(message) && catalog.length) {
+    const serviceMatches = catalog.filter((item) => item.name || item.category);
+    const priceLines = clinicPrices.length
+      ? clinicPrices.map((item) => `${item.service} at ${item.clinic}: ₹${item.price}${item.durationMinutes ? ` (${item.durationMinutes} min)` : ""}`)
+      : serviceMatches.map((item) => `${item.name}: ₹${Number(item.price)}`);
+    if (priceLines.length) return response.json({ data: { answer: priceLines.join("\n") } });
+  }
+  if (/\b(bookings?|appointments?)\b.*\b(today|how many|count|total)\b/i.test(message) && typeof facts.bookingsToday === "number") {
+    return response.json({ data: { answer: `Bark has ${facts.bookingsToday} booking(s) today.` } });
+  }
+  if (/\b(active )?clinics?\b.*\b(how many|count|total)\b/i.test(message)) {
+    return response.json({ data: { answer: `Bark has ${facts.activeClinics} active clinic(s) in your access scope.` } });
   }
   let provider: Response;
   try {
@@ -68,6 +84,7 @@ router.post("/chat", async (request, response) => {
       if (typeof candidate === "string" && /^[a-z0-9_.-]{1,80}$/i.test(candidate)) providerCode = candidate;
     } catch { /* Do not expose provider response bodies to the user. */ }
     logger.warn({ status: provider.status, providerCode, model }, "Nova provider request failed");
+    if (providerCode === "credit_balance_exhausted") throw new ApiError(503, "NOVA_CREDITS_EXHAUSTED", "Nova can answer exact Bark catalog and summary questions. OpenAI API credits are exhausted for other questions; add API billing credit to enable those answers.");
     throw new ApiError(502, "NOVA_UNAVAILABLE", "Nova could not answer just now. Try again shortly.");
   }
   const result = await provider.json() as { choices?: Array<{ message?: { content?: unknown } }> };
