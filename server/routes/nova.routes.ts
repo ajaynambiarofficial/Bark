@@ -1,9 +1,9 @@
 import { Router } from "express";
-import { and, count, eq, gt, ilike, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, gt, ilike, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { env } from "../config/env.js";
 import { db } from "../db/client.js";
-import { bookings, clinicServices, clinics, escalations, offers, services } from "../db/schema.js";
+import { bookings, calendarEvents, clinicServices, clinics, customerHealthRecords, customerOrders, customerPackages, customerPets, customers, escalations, escalationComments, notices, offers, services } from "../db/schema.js";
 import { ApiError } from "../lib/errors.js";
 import { logger } from "../lib/logger.js";
 
@@ -27,9 +27,9 @@ router.post("/chat", async (request, response) => {
   const facts: Record<string, unknown> = { date: start.toISOString().slice(0, 10), activeClinics: clinicCount[0]?.value ?? 0, ...(actor.roleKey === "outsource-agent" ? {} : { bookingsToday: bookingCount[0]?.value ?? 0 }), ...(global ? { openEscalations: openEscalations[0]?.value ?? 0 } : {}) };
   let catalog: Array<{ name: string; category: string; description: string; price: string; durationMinutes: number | null; sku: string }> = [];
   let clinicPrices: Array<{ clinic: string; service: string; price: number; durationMinutes: number | null }> = [];
+  const words = [...new Set(message.toLowerCase().split(/[^a-z0-9]+/).filter((word) => word.length >= 3))].slice(0, 5);
   // Retrieve only relevant catalog records; never send the whole Bark database to the model.
   if (actor.permissions.has("services:view")) {
-    const words = [...new Set(message.toLowerCase().split(/[^a-z0-9]+/).filter((word) => word.length >= 3))].slice(0, 6);
     const search = words.length ? or(...words.flatMap((word) => [ilike(services.name, `%${word}%`), ilike(services.category, `%${word}%`), ilike(services.description, `%${word}%`)])) : undefined;
     catalog = await db.select({ name: services.name, category: services.category, description: services.description, price: services.basePrice, durationMinutes: services.durationMinutes, sku: services.sku })
       .from(services).where(and(eq(services.active, true), ...(search ? [search] : []))).limit(12);
@@ -49,6 +49,43 @@ router.post("/chat", async (request, response) => {
           .where(and(inArray(clinicServices.clinicId, allowedClinicIds), eq(clinicServices.active, true), eq(services.active, true), ...(search ? [search] : []))).limit(20);
         facts.clinicPrices = clinicPrices;
       }
+    }
+  }
+  // Customer-specific answers use the same booking visibility scope as Bark's customer/booking APIs.
+  if (actor.permissions.has("bookings:view") && words.length && /\b(customer|client|pet|order|package|vaccin|health|appointment|booking history)\b/i.test(message)) {
+    const bookingAccess = actor.permissions.has("bookings:manage:any") || actor.permissions.has("bookings:cancel") ? undefined : or(eq(bookings.createdBy, actor.userId), ...(actor.clinicIds.length ? [inArray(bookings.clinicId, [...actor.clinicIds])] : []));
+    const customerRows = await db.select({ id: customers.id, name: customers.name, phone: customers.phone, email: customers.email, petName: customers.petName, petSpecies: customers.petSpecies, notes: customers.notes })
+      .from(customers).where(and(or(...words.flatMap((word) => [ilike(customers.name, `%${word}%`), ilike(customers.petName, `%${word}%`), ilike(customers.phone, `%${word}%`)])), ...(bookingAccess ? [inArray(customers.id, db.select({ id: bookings.customerId }).from(bookings).where(and(isNull(bookings.deletedAt), bookingAccess)))] : []))).limit(3);
+    if (customerRows.length) {
+      const customerIds = customerRows.map((customer) => customer.id);
+      const compactCustomers = customerRows.map(({ notes, ...customer }) => ({ ...customer, notes: notes.slice(0, 240) }));
+      const [pets, orders, packages, pastBookings] = await Promise.all([
+        db.select({ id: customerPets.id, customerId: customerPets.customerId, name: customerPets.name, species: customerPets.species, breed: customerPets.breed, size: customerPets.size, coatType: customerPets.coatType, status: customerPets.status }).from(customerPets).where(inArray(customerPets.customerId, customerIds)).limit(8),
+        db.select({ customerId: customerOrders.customerId, orderNumber: customerOrders.orderNumber, title: customerOrders.title, amount: customerOrders.amount, status: customerOrders.status, orderedAt: customerOrders.orderedAt }).from(customerOrders).where(inArray(customerOrders.customerId, customerIds)).orderBy(desc(customerOrders.orderedAt)).limit(8),
+        db.select({ customerId: customerPackages.customerId, packageName: customerPackages.packageName, status: customerPackages.status, totalUses: customerPackages.totalUses, remainingUses: customerPackages.remainingUses, activeFrom: customerPackages.activeFrom, activeUntil: customerPackages.activeUntil }).from(customerPackages).where(inArray(customerPackages.customerId, customerIds)).orderBy(desc(customerPackages.updatedAt)).limit(8),
+        db.select({ customerId: bookings.customerId, reference: bookings.reference, status: bookings.status, startsAt: bookings.startsAt, notes: bookings.notes }).from(bookings).where(and(inArray(bookings.customerId, customerIds), isNull(bookings.deletedAt), ...(bookingAccess ? [bookingAccess] : []))).orderBy(desc(bookings.startsAt)).limit(8),
+      ]);
+      const petIds = pets.map((pet) => pet.id);
+      const health = petIds.length ? await db.select({ petId: customerHealthRecords.petId, recordType: customerHealthRecords.recordType, title: customerHealthRecords.title, status: customerHealthRecords.status, recordedAt: customerHealthRecords.recordedAt, expiresAt: customerHealthRecords.expiresAt, notes: customerHealthRecords.notes }).from(customerHealthRecords).where(inArray(customerHealthRecords.petId, petIds)).orderBy(desc(customerHealthRecords.recordedAt)).limit(8) : [];
+      facts.customerRecords = { customers: compactCustomers, pets, healthRecords: health.map(({ notes, ...record }) => ({ ...record, notes: notes.slice(0, 200) })), orders, packages, bookings: pastBookings };
+    }
+  }
+  if (actor.permissions.has("escalations:view") && words.length) {
+    const matchingEscalations = await db.select({ id: escalations.id, reference: escalations.reference, title: escalations.title, description: escalations.description, category: escalations.category, service: escalations.service, status: escalations.status, priority: escalations.priority, clinicId: escalations.clinicId, updatedAt: escalations.updatedAt })
+      .from(escalations).where(and(isNull(escalations.deletedAt), ...(actor.clinicIds.length && !actor.permissions.has("escalations:manage:any") ? [inArray(escalations.clinicId, [...actor.clinicIds])] : []), or(...words.flatMap((word) => [ilike(escalations.reference, `%${word}%`), ilike(escalations.title, `%${word}%`), ilike(escalations.description, `%${word}%`), ilike(escalations.category, `%${word}%`), ilike(escalations.service, `%${word}%`)])))).orderBy(desc(escalations.updatedAt)).limit(4);
+    if (matchingEscalations.length) {
+      const comments = await db.select({ escalationId: escalationComments.escalationId, body: escalationComments.body, visibility: escalationComments.visibility, createdAt: escalationComments.createdAt }).from(escalationComments).where(and(inArray(escalationComments.escalationId, matchingEscalations.map((item) => item.id)), eq(escalationComments.visibility, "internal"))).orderBy(desc(escalationComments.createdAt)).limit(6);
+      facts.escalations = matchingEscalations.map(({ id, description, ...item }) => ({ ...item, description: description.slice(0, 400), comments: comments.filter((comment) => comment.escalationId === id).map(({ body, ...comment }) => ({ body: body.slice(0, 300), ...comment })) }));
+    }
+  }
+  if (words.length) {
+    const activeNotices = await db.select({ title: notices.title, body: notices.body, type: notices.type, expiresAt: notices.expiresAt }).from(notices)
+      .where(and(isNull(notices.archivedAt), gt(notices.expiresAt, new Date()), or(...words.flatMap((word) => [ilike(notices.title, `%${word}%`), ilike(notices.body, `%${word}%`)])))).orderBy(desc(notices.createdAt)).limit(4);
+    if (activeNotices.length) facts.notices = activeNotices.map((notice) => ({ ...notice, body: notice.body.slice(0, 500) }));
+    if (actor.permissions.has("calendar:view")) {
+      const events = await db.select({ title: calendarEvents.title, eventType: calendarEvents.eventType, startsAt: calendarEvents.startsAt, endsAt: calendarEvents.endsAt, description: calendarEvents.description, clinicId: calendarEvents.clinicId }).from(calendarEvents)
+        .where(and(isNull(calendarEvents.cancelledAt), gt(calendarEvents.startsAt, new Date()), ...(actor.clinicIds.length && !actor.permissions.has("calendar:manage") ? [inArray(calendarEvents.clinicId, [...actor.clinicIds])] : []), or(...words.flatMap((word) => [ilike(calendarEvents.title, `%${word}%`), ilike(calendarEvents.eventType, `%${word}%`), ilike(calendarEvents.description, `%${word}%`)])))).orderBy(calendarEvents.startsAt).limit(4);
+      if (events.length) facts.calendarEvents = events.map((event) => ({ ...event, description: event.description.slice(0, 300) }));
     }
   }
   // Exact Bark facts do not need a paid model call.
