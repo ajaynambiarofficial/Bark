@@ -28,7 +28,7 @@ export const dataSources = {
     },
     monthlyShows: {
       spreadsheetId: "1EyTmbBSkZMvL5JolKuo8xxOkguYGUKpTJTzlN68n5hM",
-      sheetName: "MTD V2",
+      sheetName: "Agent_Perf_V2",
     },
     monthlyShowGoals: {
       spreadsheetId: "1IEbFIkSBYq4RdcNglcy7AEwv2TywpfE9Zbi3xeu7Nso",
@@ -54,6 +54,7 @@ export function googleSheetCsvUrl(spreadsheetId: string, gid: string): string {
   return `https://docs.google.com/spreadsheets/d/${spreadsheetId}/export?format=csv&gid=${gid}`;
 }
 
-export function googleSheetQueryCsvUrl(spreadsheetId: string, sheetName: string): string {
-  return `https://docs.google.com/spreadsheets/d/${spreadsheetId}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(sheetName)}`;
+export function googleSheetQueryCsvUrl(spreadsheetId: string, sheetName: string, query?: string): string {
+  const queryParameter = query ? `&tq=${encodeURIComponent(query)}` : "";
+  return `https://docs.google.com/spreadsheets/d/${spreadsheetId}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(sheetName)}${queryParameter}`;
 }

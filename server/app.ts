@@ -23,6 +23,7 @@ import { clinicMapRouter } from "./routes/clinic-map.routes.js";
 import { publicRouter } from "./routes/public.routes.js";
 import { escalationReportsRouter } from "./routes/escalation-reports.routes.js";
 import { searchRouter } from "./routes/search.routes.js";
+import { audioTranscriptionRouter } from "./routes/audio-transcription.routes.js";
 import { pool } from "./db/client.js";
 import { resolve } from "node:path";
 
@@ -91,6 +92,7 @@ export function createApp() {
   app.use("/api/customers", customerRouter);
   app.use("/api/notices", noticeRouter);
   app.use("/api/team-emails", teamEmailRouter);
+  app.use("/api/audio-transcriptions", audioTranscriptionRouter);
   app.use("/api/admin", adminRouter);
   if (env.isProduction) {
     const webRoot = resolve(process.cwd(), "dist");

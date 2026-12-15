@@ -9,6 +9,7 @@ export const APP_MODULES = [
   { key: "team.guide", group: "Team", label: "Guide", description: "Team guide and operating instructions.", path: "/guide" },
   { key: "team.notice-board", group: "Team", label: "Notice Board", description: "Company notices and acknowledgements.", path: "/notice-board" },
   { key: "team.team-email", group: "Team", label: "Team Email", description: "Draft and send email updates to the team.", path: "/team-email" },
+  { key: "team.audio-transcription", group: "Team", label: "Audio transcription", description: "Upload and transcribe audio files.", path: "/audio-transcription" },
   { key: "pawcare.booking", group: "Pawcare", label: "Booking", description: "Pawcare customer booking flow.", path: "/pawcare/booking" },
   { key: "pawcare.appointments", group: "Pawcare", label: "Appointments", description: "Pawcare appointment management.", path: "/pawcare/appointments" },
   { key: "pawcare.quotes", group: "Pawcare", label: "Quote generator", description: "Create and manage service estimates.", path: "/pawcare/quotes" },

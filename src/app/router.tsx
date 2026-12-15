@@ -28,6 +28,8 @@ import { AgentStatsPage } from "../pages/AgentStatsPage";
 import { PacmanPage } from "../pages/PacmanPage";
 import { canViewAgentStats } from "../auth/agentStatsAccess";
 import { ModuleRoute, ModulesDisabledPage } from "../modules/ModuleRoute";
+import { AudioTranscriptionPage } from "../pages/AudioTranscriptionPage";
+import { canTranscribeAudio } from "../auth/audioTranscriptionAccess";
 
 function ProtectedRoute() {
   const { employee, isRestoring } = useAuth();
@@ -46,6 +48,12 @@ function AgentStatsRoute() {
   const { employee } = useAuth();
   if (!canViewAgentStats(employee?.role)) return <Navigate to="/welcome" replace />;
   return <ModuleRoute moduleKey="team.agent-stats"><AgentStatsPage /></ModuleRoute>;
+}
+
+function AudioTranscriptionRoute() {
+  const { employee } = useAuth();
+  if (!canTranscribeAudio(employee?.role)) return <Navigate to="/welcome" replace />;
+  return <ModuleRoute moduleKey="team.audio-transcription"><AudioTranscriptionPage /></ModuleRoute>;
 }
 
 export const router = createBrowserRouter([
@@ -67,6 +75,7 @@ export const router = createBrowserRouter([
           { path: "/guide", element: <ModuleRoute moduleKey="team.guide"><GuidePage /></ModuleRoute> },
           { path: "/notice-board", element: <ModuleRoute moduleKey="team.notice-board"><NoticeBoardPage /></ModuleRoute> },
           { path: "/team-email", element: <ModuleRoute moduleKey="team.team-email"><TeamEmailPage /></ModuleRoute> },
+          { path: "/audio-transcription", element: <AudioTranscriptionRoute /> },
           { path: "/pawcare/booking", element: <ModuleRoute moduleKey="pawcare.booking"><PawcareBookingPage /></ModuleRoute> },
           { path: "/pawcare/appointments", element: <ModuleRoute moduleKey="pawcare.appointments"><PawcareAppointmentsPage /></ModuleRoute> },
           { path: "/pawcare/quotes", element: <ModuleRoute moduleKey="pawcare.quotes"><QuoteGeneratorPage /></ModuleRoute> },

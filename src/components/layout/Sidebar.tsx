@@ -1,4 +1,4 @@
-import { Activity, AlertCircle, BookOpen, CalendarDays, ChevronsLeft, ChevronsRight, FileText, House, Mail, Megaphone, MessageCircle, Pill, Settings2, Stethoscope, TestTube, Trophy, X } from "lucide-react";
+import { Activity, AlertCircle, AudioLines, BookOpen, CalendarDays, ChevronsLeft, ChevronsRight, FileText, House, Mail, Megaphone, MessageCircle, Pill, Settings2, Stethoscope, TestTube, Trophy, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { BarkLogo } from "../brand/BarkLogo";
 import { SidebarItem } from "./SidebarItem";
@@ -8,6 +8,7 @@ import { profileAvatarUrl } from "../../auth/avatar";
 import { canSendTeamEmail } from "../../auth/teamEmailAccess";
 import { useModuleVisibility } from "../../modules/ModuleVisibilityContext";
 import { canViewAgentStats } from "../../auth/agentStatsAccess";
+import { canTranscribeAudio } from "../../auth/audioTranscriptionAccess";
 import { useNavigate } from "react-router";
 
 interface SidebarProps {
@@ -86,6 +87,7 @@ export function Sidebar({
     { key: "team.notice-board" as const, to: "/notice-board", label: "Notice Board", icon: Megaphone },
     { key: "team.leaderboard" as const, to: "/leaderboard", label: "Leaderboard", icon: Trophy },
     ...(canSendTeamEmail(employee.role) ? [{ key: "team.team-email" as const, to: "/team-email", label: "Team Email", icon: Mail }] : []),
+    ...(canTranscribeAudio(employee.role) ? [{ key: "team.audio-transcription" as const, to: "/audio-transcription", label: "Audio transcription", icon: AudioLines }] : []),
   ].filter((item) => isEnabled(item.key));
   const pawcareModules = [
     { key: "pawcare.booking" as const, to: "/pawcare/booking", label: "Booking", icon: Stethoscope },

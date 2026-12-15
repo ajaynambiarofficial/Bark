@@ -105,12 +105,65 @@ async function loadMonthlyShowGoal(displayName: string, email: string, signal?: 
 
 export async function loadMonthlyLeaderboard(signal?: AbortSignal): Promise<MonthlyLeaderboardData> {
   const source = dataSources.dashboardSheets.monthlyShows;
-  const response = await fetch(googleSheetQueryCsvUrl(source.spreadsheetId, source.sheetName), {
+  const response = await fetch(googleSheetQueryCsvUrl(source.spreadsheetId, source.sheetName, "select A,B,C,D,E,F,G,H,I,J"), {
     ...(signal ? { signal } : {}),
     headers: { Accept: "text/csv" },
   });
   if (!response.ok) throw new Error("Could not load the monthly shows sheet.");
   const rows = parseCsv(await response.text());
+  const metricHeaderIndex = rows.findIndex((row) =>
+    findColumn(row, "agent") >= 0 && findColumn(row, "channel") >= 0 && findColumn(row, "metric") >= 0,
+  );
+
+  if (metricHeaderIndex >= 0) {
+    const monthNumber = new Date().getMonth() + 1;
+    const headers = rows[metricHeaderIndex]!;
+    const monthIndex = rows.findIndex((row) => row.some((value) => normalized(value) === `month ${monthNumber}`));
+    const monthColumn = monthIndex >= 0
+      ? rows[monthIndex]!.findIndex((value) => normalized(value) === `month ${monthNumber}`)
+      : headers.findIndex((value) => normalized(value) === String(monthNumber));
+    if (monthColumn < 0) throw new Error("The monthly shows sheet does not contain the current month totals.");
+
+    const agentColumn = findColumn(headers, "agent");
+    const channelColumn = findColumn(headers, "channel");
+    const metricColumn = findColumn(headers, "metric");
+    const metricRows = new Map<string, Map<string, string[]>>();
+    for (const row of rows.slice(metricHeaderIndex + 1)) {
+      const email = normalized(row[agentColumn]);
+      if (!email.includes("@") || normalized(row[channelColumn]) !== "all") continue;
+      const metrics = metricRows.get(email) ?? new Map<string, string[]>();
+      metrics.set(normalized(row[metricColumn]), row);
+      metricRows.set(email, metrics);
+    }
+
+    const value = (metrics: Map<string, string[]>, name: string): string[] => metrics.get(normalized(name)) ?? [];
+    const numeric = (metrics: Map<string, string[]>, name: string): number => numberAt(value(metrics, name), monthColumn);
+    const rate = (metrics: Map<string, string[]>, name: string): string => rateAt(value(metrics, name), monthColumn);
+    const agents = [...metricRows.entries()].map(([email, metrics]) => ({
+      email,
+      tickets: numeric(metrics, "Tickets"),
+      attempted: numeric(metrics, "Attempted"),
+      attemptedRate: rate(metrics, "Attempted %"),
+      connected: numeric(metrics, "Connected"),
+      connectRate: rate(metrics, "Connect rate"),
+      qualified: numeric(metrics, "Qualified"),
+      lost: numeric(metrics, "Lost"),
+      appointmentsCreated: numeric(metrics, "Appts created"),
+      bookingFeeCollected: numeric(metrics, "Booking fee collected"),
+      bookingFeeNotCollected: numeric(metrics, "Booking fee not collected"),
+      bookingsOnTicket: numeric(metrics, "Bookings on ticket"),
+      unmappedBookings: numeric(metrics, "Unmapped bookings"),
+      scheduled: numeric(metrics, "Scheduled (appt date)"),
+      scheduledFeeCollected: numeric(metrics, "Scheduled (appt date) - Booking fee collected"),
+      scheduledFeeNotCollected: numeric(metrics, "Scheduled (appt date) - Booking fee not collected"),
+      shows: numeric(metrics, "Show (appt date)"),
+    }));
+    const metadata = rows[0]?.[0] ?? "";
+    const updatedAt = metadata.match(/Last updated:\s*(.+)/i)?.[1]?.trim() ?? "Unknown";
+    const period = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric" }).format(new Date());
+    return { period, updatedAt, agents };
+  }
+
   const headerIndex = rows.findIndex((row) => {
     const mergedTitleContainsAgent = /MTD V2\b.*\bAgent\b/i.test(row[0] ?? "");
     return (findColumn(row, "agent") >= 0 || mergedTitleContainsAgent) && findColumn(row, "show (appt date)") >= 0;

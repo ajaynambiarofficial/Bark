@@ -16,6 +16,7 @@ const pageMeta: Record<string, { title: string; subtitle: string }> = {
   "/calendar": { title: "Calendar", subtitle: "Team schedule" },
   "/guide": { title: "Guide", subtitle: "Escalations guide" },
   "/team-email": { title: "Team Email", subtitle: "Draft and send team updates" },
+  "/audio-transcription": { title: "Audio transcription", subtitle: "Upload audio and create a transcript" },
   "/pawcare/booking": { title: "Booking", subtitle: "Pawcare" },
   "/pawcare/appointments": { title: "Appointments", subtitle: "Pawcare" },
   "/pawcare/quotes": { title: "Quote generator", subtitle: "Pawcare" },

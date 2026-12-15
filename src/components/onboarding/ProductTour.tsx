@@ -7,6 +7,7 @@ import { APP_MODULES } from "../../../shared/app-modules";
 import type { AppModuleKey } from "../../../shared/app-modules";
 import { useModuleVisibility } from "../../modules/ModuleVisibilityContext";
 import { canViewAgentStats } from "../../auth/agentStatsAccess";
+import { canTranscribeAudio } from "../../auth/audioTranscriptionAccess";
 
 interface TourStep { title: string; description: string; target: string | null }
 interface TargetRect { top: number; left: number; right: number; bottom: number; width: number; height: number }
@@ -22,6 +23,7 @@ const descriptions: Record<AppModuleKey, string> = {
   "team.guide": "Look up service and package details, clinic contacts, and locations.",
   "team.notice-board": "Read company updates, acknowledge important notices, and comment.",
   "team.team-email": "Eligible team leads and managers can draft updates and email selected staff.",
+  "team.audio-transcription": "Upload supported audio files to create a transcript. Audio is sent to OpenAI for processing.",
   "pawcare.booking": "Book Pawcare services and check customer and package details.",
   "pawcare.appointments": "Review appointments, update their status, and reschedule work.",
   "pawcare.quotes": "Prepare and save service estimates for customers.",
@@ -45,7 +47,7 @@ export function ProductTour({ onOpenMobileNav, onCloseMobileNav }: { onOpenMobil
   const launchedFor = useRef<string | null>(null);
 
   const steps = useMemo<TourStep[]>(() => {
-    const visibleModules = APP_MODULES.filter((module) => isEnabled(module.key) && (module.key !== "team.team-email" || (employeeRole ? canSendTeamEmail(employeeRole) : false)) && (module.key !== "team.agent-stats" || canViewAgentStats(employeeRole)));
+    const visibleModules = APP_MODULES.filter((module) => isEnabled(module.key) && (module.key !== "team.team-email" || (employeeRole ? canSendTeamEmail(employeeRole) : false)) && (module.key !== "team.agent-stats" || canViewAgentStats(employeeRole)) && (module.key !== "team.audio-transcription" || canTranscribeAudio(employeeRole)));
     const tourSteps: TourStep[] = [{ title: "Welcome to Bark", description: "This quick tour shows you the main sections of your workspace. Use Next to move through it, or skip and replay the tour later from your profile menu.", target: null }];
     for (const module of visibleModules) {
       if (module.group === "Pawcare" && !tourSteps.some((step) => step.target === "pawcare-heading")) {
