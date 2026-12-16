@@ -113,14 +113,17 @@ function serviceCategoryFor(service: CatalogService): ServiceCategory | null {
   if (/consult|health.?check/i.test(text) || /^(DTECGP|CONSULT)/i.test(service.sku)) return "consultation";
   return null;
 }
-function serviceMatchesPet(service: CatalogService, pet: PetFilter): boolean {
+function petMatchesText(text: string, pet: PetFilter): boolean {
   if (pet === "all") return true;
-  const text = [service.category, service.name, service.sku, service.description, ...Object.values(service.metadata).map(String)].join(" ").toLowerCase();
+  text = text.toLowerCase();
   const forCats = /\b(cat|cats|kitten|kittens|feline)\b/.test(text);
   const forDogs = /\b(dog|dogs|puppy|puppies|canine)\b/.test(text);
   if (!forCats && !forDogs) return true;
   if (pet === "cat" || pet === "kitten") return forCats;
   return forDogs;
+}
+function serviceMatchesPet(service: CatalogService, pet: PetFilter): boolean {
+  return petMatchesText([service.category, service.name, service.sku, service.description, ...Object.values(service.metadata).map(String)].join(" "), pet);
 }
 function serviceAudienceLabel(service: CatalogService): string {
   const text = [service.category, service.name, service.sku, service.description, ...Object.values(service.metadata).map(String)].join(" ").toLowerCase();
@@ -159,7 +162,7 @@ function PackageCard({ item }: { item: WellnessItem }) {
   );
 }
 
-function WellnessPackages({ query }: { query: string }) {
+function WellnessPackages({ query, pet }: { query: string; pet: PetFilter }) {
   const [catalog, setCatalog] = useState<CatalogService[]>([]);
   useEffect(() => {
     let active = true;
@@ -175,14 +178,14 @@ function WellnessPackages({ query }: { query: string }) {
   const groups = wellnessGroups.map((group) => {
     const groupMatch = matches(query, group.group, group.note);
     const currentItems = group.items.map((item) => ({ ...item, price: item.catalogSku ? catalogBySku.get(item.catalogSku)?.price ?? item.price : item.price }));
-    const items = query && !groupMatch ? currentItems.filter((item) => matches(query, item.name, item.sku, item.audience, item.off, item.inclusions.join(" "), item.perk)) : currentItems;
+    const items = currentItems.filter((item) => petMatchesText(item.audience, pet) && (!query || groupMatch || matches(query, item.name, item.sku, item.audience, item.off, item.inclusions.join(" "), item.perk)));
     return { ...group, items };
   }).filter((group) => group.items.length > 0);
   if (!groups.length) return <EmptyState title="No packages match" description="Try another search term or clear the search." />;
   return <div className="space-y-5">{groups.map((group) => <section key={group.group} className="space-y-3"><div><h3 className="text-base font-semibold text-primary">{group.group}</h3><p className="mt-1 text-sm text-secondary">{group.note}</p></div><div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">{group.items.map((item) => <PackageCard key={item.sku} item={item} />)}</div></section>)}</div>;
 }
 
-function GroomingPackages({ query }: { query: string }) {
+function GroomingPackages({ query, pet }: { query: string; pet: PetFilter }) {
   const [catalog, setCatalog] = useState<CatalogService[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -208,7 +211,7 @@ function GroomingPackages({ query }: { query: string }) {
     .sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name));
   const otherServices = regularServices.filter((service) => !/\bbest\s*selling\b/i.test(String(service.metadata.notes ?? "")));
   const groups = [...new Set(otherServices.map((service) => service.category))].sort((a, b) => a.localeCompare(b)).map((group) => ({ group, items: otherServices.filter((service) => service.category === group && matches(query, service.name, service.sku, service.category)) })).filter((group) => group.items.length);
-  const subscriptions = packageServices.filter((service) => matches(query, service.name, service.sku, String(service.metadata.packageService ?? ""), String(service.metadata.availability ?? ""), String(service.metadata.petType ?? "")))
+  const subscriptions = packageServices.filter((service) => serviceMatchesPet(service, pet) && matches(query, service.name, service.sku, String(service.metadata.packageService ?? ""), String(service.metadata.availability ?? ""), String(service.metadata.petType ?? "")))
     .sort((a, b) => {
       const petOrder = (service: CatalogService) => {
         const text = `${service.metadata.petType ?? ""} ${service.sku}`.toLowerCase();
@@ -253,13 +256,23 @@ function GroomingPackages({ query }: { query: string }) {
 
 function PackageSection() {
   const [category, setCategory] = useState<PackageCategory>("grooming");
+  const [pet, setPet] = useState<PetFilter>("all");
   const [query, setQuery] = useState("");
   const categories: { id: PackageCategory; label: string }[] = [{ id: "grooming", label: "Grooming" }, { id: "wellness", label: "Wellness" }, { id: "all", label: "All packages" }];
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div className="flex flex-wrap gap-2" role="tablist" aria-label="Package category">{categories.map(({ id, label }) => <button key={id} type="button" role="tab" aria-selected={category === id} onClick={() => setCategory(id)} className={`min-h-9 rounded-full px-3.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${category === id ? "bg-brand text-on-brand" : "border border-default bg-elevated text-secondary hover:bg-hover"}`}>{label}</button>)}</div><div className="w-full sm:max-w-sm"><SearchBox value={query} onChange={setQuery} placeholder="Search packages, pet type, SKU…" label="Search packages" onClear={() => setQuery("")} /></div></div>
-      {(category === "all" || category === "wellness") && <WellnessPackages query={query} />}
-      {(category === "all" || category === "grooming") && <GroomingPackages query={query} />}
+    <div className="grid items-start gap-5 lg:grid-cols-[220px_minmax(0,1fr)] xl:grid-cols-[240px_minmax(0,1fr)]">
+      <aside className="lg:sticky lg:top-36" aria-label="Package filters">
+        <Card className="overflow-hidden p-0">
+          <div className="border-b border-default bg-subtle/50 px-4 py-3"><h2 className="text-sm font-semibold text-primary">Find a package</h2><p className="mt-1 text-xs leading-5 text-muted">Choose a package type and pet.</p></div>
+          <div className="p-3"><h3 className="px-2 pb-2 text-[11px] font-semibold uppercase tracking-wide text-muted">Package type</h3><nav aria-label="Filter by package type" className="grid grid-cols-2 gap-1 lg:block lg:space-y-1">{categories.map(({ id, label }) => <button key={id} type="button" aria-pressed={category === id} onClick={() => setCategory(id)} className={`flex min-h-10 w-full items-center rounded-[var(--radius-control)] px-3 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${category === id ? "bg-active font-semibold text-brand-strong" : "text-secondary hover:bg-hover hover:text-primary"}`}>{label}</button>)}</nav><div className="my-3 border-t border-default" /><h3 className="px-2 pb-2 text-[11px] font-semibold uppercase tracking-wide text-muted">Pet type</h3><nav aria-label="Filter packages by pet type" className="grid grid-cols-2 gap-1 lg:block lg:space-y-1">{petFilters.map(({ id, label }) => <button key={id} type="button" aria-pressed={pet === id} onClick={() => setPet(id)} className={`flex min-h-10 w-full items-center rounded-[var(--radius-control)] px-3 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${pet === id ? "bg-active font-semibold text-brand-strong" : "text-secondary hover:bg-hover hover:text-primary"}`}>{label}</button>)}</nav></div>
+        </Card>
+      </aside>
+      <section className="min-w-0 space-y-4" aria-labelledby="package-results-title">
+        <div><p className="text-xs font-semibold uppercase tracking-wide text-brand">Package catalog</p><h2 id="package-results-title" className="mt-1 text-xl font-semibold text-primary">{categories.find((item) => item.id === category)?.label}</h2><p className="mt-1 text-sm text-secondary">Packages for {{ all: "all pets", kitten: "kittens", puppy: "puppies", dog: "dogs", cat: "cats" }[pet]}.</p></div>
+        <SearchBox value={query} onChange={setQuery} placeholder="Search by package, pet, or SKU" label="Search packages" onClear={() => setQuery("")} />
+        {(category === "all" || category === "wellness") && <WellnessPackages query={query} pet={pet} />}
+        {(category === "all" || category === "grooming") && <GroomingPackages query={query} pet={pet} />}
+      </section>
     </div>
   );
 }
