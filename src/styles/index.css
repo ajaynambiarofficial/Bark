@@ -520,6 +520,53 @@ select {
   background-color: var(--brand-accent);
 }
 
+@property --home-halo-angle {
+  syntax: "<angle>";
+  inherits: true;
+  initial-value: 0deg;
+}
+
+.home-siri-halo {
+  position: relative;
+  isolation: isolate;
+  border-radius: 28px;
+  --home-halo-angle: 0deg;
+  animation: home-halo-rotate 16s linear infinite;
+}
+
+.home-siri-halo::before,
+.home-siri-halo::after {
+  position: absolute;
+  inset: -7px;
+  z-index: -1;
+  padding: 2px;
+  border-radius: 34px;
+  background: conic-gradient(from var(--home-halo-angle), #6b5cff, #28d7ff 18%, #7241ff 38%, #ff42b8 62%, #ff9d42 82%, #6b5cff);
+  content: "";
+  pointer-events: none;
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+}
+
+.home-siri-halo::before {
+  filter: blur(14px);
+  opacity: 0.64;
+}
+
+.home-siri-halo::after {
+  inset: -3px;
+  padding: 1.5px;
+  border-radius: 30px;
+  filter: blur(1.25px);
+  opacity: 0.82;
+}
+
+@keyframes home-halo-rotate {
+  to { --home-halo-angle: 360deg; }
+}
+
 .login-snowfall {
   position: absolute;
   inset: -150px 0 0;

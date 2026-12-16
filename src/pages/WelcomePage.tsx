@@ -14,6 +14,8 @@ import { MyAgentGoals } from "../components/dashboard/MyAgentGoals";
 import { AgentProductivityDashboard } from "../components/dashboard/AgentProductivityDashboard";
 import { loadMyRoster, type RosterDay } from "../features/dashboard/roster.service";
 
+const apiBase = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, "") ?? "/api";
+
 function getGreeting(date = new Date()): string {
   const hour = date.getHours();
   if (hour < 12) return "Good morning";
@@ -68,6 +70,15 @@ function RosterCard({ displayName, email }: { displayName: string; email: string
 
 export function WelcomePage() {
   const { employee } = useAuth();
+  const [homeHaloEnabled, setHomeHaloEnabled] = useState(true);
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch(`${apiBase}/public/login-settings`, { signal: controller.signal })
+      .then((response) => response.ok ? response.json() as Promise<{ data?: { homeHaloEnabled?: boolean } }> : null)
+      .then((body) => { if (typeof body?.data?.homeHaloEnabled === "boolean") setHomeHaloEnabled(body.data.homeHaloEnabled); })
+      .catch(() => { /* Keep the default halo if settings are temporarily unavailable. */ });
+    return () => controller.abort();
+  }, []);
   if (!employee) return null;
   const role = roleDefinitions[employee.role];
   const emailDomain = employee.email.trim().toLowerCase().split("@").at(-1) ?? "";
@@ -78,7 +89,7 @@ export function WelcomePage() {
   const firstName = employee.displayName.replace(/^Dr\.\s+/, "").split(" ")[0] ?? employee.displayName;
 
   return (
-    <div className="space-y-7">
+    <div className={homeHaloEnabled ? "home-siri-halo space-y-7" : "space-y-7"}>
       <PageHeader
         eyebrow="Your workspace"
         title={`${getGreeting()}, ${firstName}.`}

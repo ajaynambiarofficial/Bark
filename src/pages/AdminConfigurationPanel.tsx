@@ -46,6 +46,7 @@ export function AdminConfigurationPanel() {
   const [services, setServices] = useState<Service[]>([]);
   const [offers, setOffers] = useState<Offer[]>([]);
   const [snowEnabled, setSnowEnabled] = useState(true);
+  const [homeHaloEnabled, setHomeHaloEnabled] = useState(true);
   const [appearanceReason, setAppearanceReason] = useState("");
   const [clinicDraft, setClinicDraft] = useState<ClinicDraft | null>(null);
   const [serviceDraft, setServiceDraft] = useState<ServiceDraft | null>(null);
@@ -68,7 +69,8 @@ export function AdminConfigurationPanel() {
         api<{ settings: ApplicationSetting[] }>("/admin/settings"),
       ]);
       const snowSetting = settings.settings.find((setting) => setting.key === "login.snow.enabled");
-      setClinics(clinicRows); setServices(catalog.services); setOffers(offerRows); setSnowEnabled(snowSetting?.value !== false);
+      const haloSetting = settings.settings.find((setting) => setting.key === "home.halo.enabled");
+      setClinics(clinicRows); setServices(catalog.services); setOffers(offerRows); setSnowEnabled(snowSetting?.value !== false); setHomeHaloEnabled(haloSetting?.value !== false);
     } catch (caught) { setError(caught instanceof Error ? caught.message : "Could not load configuration."); }
     finally { setLoading(false); }
   };
@@ -82,9 +84,12 @@ export function AdminConfigurationPanel() {
   const saveAppearance = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault(); setSaving(true); setError(null); setSuccess(null);
     try {
-      await api("/admin/settings/login.snow.enabled", { method: "PUT", body: JSON.stringify({ value: snowEnabled, description: "Controls the decorative snowfall on the public login page.", secret: false, reason: appearanceReason }) });
-      setAppearanceReason(""); setSuccess("Login appearance saved.");
-    } catch (caught) { setError(caught instanceof Error ? caught.message : "Could not save login appearance."); }
+      await Promise.all([
+        api("/admin/settings/login.snow.enabled", { method: "PUT", body: JSON.stringify({ value: snowEnabled, description: "Controls the decorative snowfall on the public login page.", secret: false, reason: appearanceReason }) }),
+        api("/admin/settings/home.halo.enabled", { method: "PUT", body: JSON.stringify({ value: homeHaloEnabled, description: "Controls the animated halo around the home screen content.", secret: false, reason: appearanceReason }) }),
+      ]);
+      setAppearanceReason(""); setSuccess("Appearance settings saved.");
+    } catch (caught) { setError(caught instanceof Error ? caught.message : "Could not save appearance settings."); }
     finally { setSaving(false); }
   };
 
@@ -145,7 +150,7 @@ export function AdminConfigurationPanel() {
   };
 
   const sections: { key: ConfigSection; label: string; description: string; count: number; icon: typeof Building2 }[] = [
-    { key: "appearance", label: "Appearance", description: "Login page experience", count: 1, icon: Palette },
+    { key: "appearance", label: "Appearance", description: "Workspace and login effects", count: 2, icon: Palette },
     { key: "clinics", label: "Clinics", description: "Details and availability", count: clinics.length, icon: Building2 },
     { key: "services", label: "Services", description: "Catalog and clinic pricing", count: services.length, icon: CircleDollarSign },
     { key: "offers", label: "Offers", description: "Codes, discounts, validity", count: offers.length, icon: Tag },
@@ -160,7 +165,7 @@ export function AdminConfigurationPanel() {
     </div>
     {error && <p role="alert" className="rounded-lg border border-error-border bg-error-soft p-3 text-sm text-error">{error}</p>}
     {success && <p role="status" className="flex items-center gap-2 rounded-lg border border-success/30 bg-success-soft p-3 text-sm text-success"><Check size={16} />{success}</p>}
-    {loading ? <p className="rounded-xl border border-default p-8 text-center text-sm text-muted">Loading configuration…</p> : section === "appearance" ? <section className="rounded-xl border border-default bg-subtle/30 p-5 sm:p-6"><form onSubmit={(event) => void saveAppearance(event)} className="max-w-2xl space-y-5"><div><p className="text-xs font-semibold uppercase tracking-wide text-brand">Public login</p><h3 className="mt-1 text-lg font-semibold text-primary">Login page appearance</h3><p className="mt-1 text-sm leading-6 text-secondary">Control decorative effects shown before employees sign in. This does not change authentication or security.</p></div><label className="flex items-start gap-3 rounded-xl border border-default bg-surface p-4"><input type="checkbox" checked={snowEnabled} onChange={(event) => setSnowEnabled(event.target.checked)} className="mt-1 size-4 accent-brand" /><span><span className="block text-sm font-semibold text-primary">Show snowfall</span><span className="mt-1 block text-xs leading-5 text-muted">Display the seasonal snowfall effect on the login page.</span></span></label><label className={labelClass}>Reason for change<input required minLength={3} maxLength={1000} value={appearanceReason} onChange={(event) => setAppearanceReason(event.target.value)} placeholder="Why is the login appearance changing?" className={inputClass} /></label><div className="flex justify-end"><Button type="submit" disabled={saving}>{saving ? "Saving…" : "Save appearance"}</Button></div></form></section> : section === "clinics" ? <div className="grid gap-5 xl:grid-cols-[minmax(260px,0.8fr)_minmax(0,1.5fr)]">
+    {loading ? <p className="rounded-xl border border-default p-8 text-center text-sm text-muted">Loading configuration…</p> : section === "appearance" ? <section className="rounded-xl border border-default bg-subtle/30 p-5 sm:p-6"><form onSubmit={(event) => void saveAppearance(event)} className="max-w-2xl space-y-5"><div><p className="text-xs font-semibold uppercase tracking-wide text-brand">Workspace & login</p><h3 className="mt-1 text-lg font-semibold text-primary">Appearance effects</h3><p className="mt-1 text-sm leading-6 text-secondary">Turn decorative effects on or off for the home screen and login page.</p></div><label className="flex items-start gap-3 rounded-xl border border-default bg-surface p-4"><input type="checkbox" checked={snowEnabled} onChange={(event) => setSnowEnabled(event.target.checked)} className="mt-1 size-4 accent-brand" /><span><span className="block text-sm font-semibold text-primary">Show snowfall</span><span className="mt-1 block text-xs leading-5 text-muted">Display the seasonal snowfall effect on the login page.</span></span></label><label className="flex items-start gap-3 rounded-xl border border-default bg-surface p-4"><input type="checkbox" checked={homeHaloEnabled} onChange={(event) => setHomeHaloEnabled(event.target.checked)} className="mt-1 size-4 accent-brand" /><span><span className="block text-sm font-semibold text-primary">Show home screen halo</span><span className="mt-1 block text-xs leading-5 text-muted">Display a soft, animated color glow around the home screen content.</span></span></label><label className={labelClass}>Reason for change<input required minLength={3} maxLength={1000} value={appearanceReason} onChange={(event) => setAppearanceReason(event.target.value)} placeholder="Why are the appearance settings changing?" className={inputClass} /></label><div className="flex justify-end"><Button type="submit" disabled={saving}>{saving ? "Saving…" : "Save appearance"}</Button></div></form></section> : section === "clinics" ? <div className="grid gap-5 xl:grid-cols-[minmax(260px,0.8fr)_minmax(0,1.5fr)]">
       <section className="min-w-0"><div className="mb-3 flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-semibold text-primary">Clinic locations</h3><p className="text-xs text-muted">{clinics.filter((clinic) => clinic.active).length} active of {clinics.length}</p></div><label className="relative block w-full max-w-xs"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" /><input aria-label="Search clinics" value={clinicQuery} onChange={(event) => setClinicQuery(event.target.value)} placeholder="Search clinics" className="min-h-10 w-full rounded-lg border border-input bg-input pl-9 pr-3 text-sm" /></label></div>
         <div className="divide-y divide-default overflow-hidden rounded-xl border border-default">{visibleClinics.length ? visibleClinics.map((clinic) => <button type="button" key={clinic.id} aria-pressed={clinicDraft?.id === clinic.id} onClick={() => editClinic(clinic)} className={`flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left hover:bg-subtle ${clinicDraft?.id === clinic.id ? "bg-brand-soft" : "bg-surface"}`}><span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold text-primary">{clinic.name}</span><span className="mt-0.5 block text-xs text-muted">{clinic.code} · {clinic.address || "Address not set"}</span></span><span className={`rounded-full px-2 py-1 text-[11px] font-semibold ${clinic.active ? "bg-success-soft text-success" : "bg-subtle text-muted"}`}>{clinic.active ? "Active" : "Inactive"}</span></button>) : <p className="p-6 text-center text-sm text-muted">No matching clinics.</p>}</div>
       </section>
