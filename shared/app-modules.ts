@@ -13,6 +13,7 @@ export const APP_MODULES = [
   { key: "pawcare.booking", group: "Pawcare", label: "Booking", description: "Pawcare customer booking flow.", path: "/pawcare/booking" },
   { key: "pawcare.appointments", group: "Pawcare", label: "Appointments", description: "Pawcare appointment management.", path: "/pawcare/appointments" },
   { key: "pawcare.quotes", group: "Pawcare", label: "Quote generator", description: "Create and manage service estimates.", path: "/pawcare/quotes" },
+  { key: "pawcare.slot-finder", group: "Pawcare", label: "Slot Finder", description: "Find available clinic appointment times by service and date.", path: "/pawcare/slot-finder" },
   { key: "pawcare.chat", group: "Pawcare", label: "Clinic Chat", description: "Clinic team conversations.", path: "/pawcare/chat" },
   { key: "pawcare.pharmacy", group: "Pawcare", label: "Pharmacy", description: "Pharmacy operations.", path: "/pawcare/pharmacy" },
   { key: "pawcare.diagnostics", group: "Pawcare", label: "Diagnostics", description: "Diagnostic services and results.", path: "/pawcare/diagnostics" },

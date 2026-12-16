@@ -20,6 +20,7 @@ const pageMeta: Record<string, { title: string; subtitle: string }> = {
   "/pawcare/booking": { title: "Booking", subtitle: "Pawcare" },
   "/pawcare/appointments": { title: "Appointments", subtitle: "Pawcare" },
   "/pawcare/quotes": { title: "Quote generator", subtitle: "Pawcare" },
+  "/pawcare/slot-finder": { title: "Slot Finder", subtitle: "Pawcare" },
   "/pawcare/chat": { title: "Clinic Chat", subtitle: "Pawcare" },
   "/pawcare/pharmacy": { title: "Pharmacy", subtitle: "Pawcare" },
   "/pawcare/diagnostics": { title: "Diagnostics", subtitle: "Pawcare" },

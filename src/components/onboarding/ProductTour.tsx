@@ -27,6 +27,7 @@ const descriptions: Record<AppModuleKey, string> = {
   "pawcare.booking": "Book Pawcare services and check customer and package details.",
   "pawcare.appointments": "Review appointments, update their status, and reschedule work.",
   "pawcare.quotes": "Prepare and save service estimates for customers.",
+  "pawcare.slot-finder": "Check open appointment times by clinic, service, and date.",
   "pawcare.chat": "Coordinate with the clinic operations team.",
   "pawcare.pharmacy": "Open pharmacy tools and information.",
   "pawcare.diagnostics": "Find diagnostic service and result information.",

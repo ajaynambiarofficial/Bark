@@ -1,4 +1,4 @@
-import { Activity, AlertCircle, AudioLines, BookOpen, CalendarDays, ChevronsLeft, ChevronsRight, FileText, House, Mail, Megaphone, MessageCircle, Pill, Settings2, Stethoscope, TestTube, Trophy, X } from "lucide-react";
+import { Activity, AlertCircle, AudioLines, BookOpen, CalendarDays, ChevronsLeft, ChevronsRight, Clock3, FileText, House, Mail, Megaphone, MessageCircle, Pill, Settings2, Stethoscope, TestTube, Trophy, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { BarkLogo } from "../brand/BarkLogo";
 import { SidebarItem } from "./SidebarItem";
@@ -93,6 +93,7 @@ export function Sidebar({
     { key: "pawcare.booking" as const, to: "/pawcare/booking", label: "Booking", icon: Stethoscope },
     { key: "pawcare.appointments" as const, to: "/pawcare/appointments", label: "Appointments", icon: CalendarDays },
     { key: "pawcare.quotes" as const, to: "/pawcare/quotes", label: "Quote generator", icon: FileText },
+    { key: "pawcare.slot-finder" as const, to: "/pawcare/slot-finder", label: "Slot Finder", icon: Clock3 },
     { key: "pawcare.chat" as const, to: "/pawcare/chat", label: "Clinic Chat", icon: MessageCircle },
     { key: "pawcare.pharmacy" as const, to: "/pawcare/pharmacy", label: "Pharmacy", icon: Pill },
     { key: "pawcare.diagnostics" as const, to: "/pawcare/diagnostics", label: "Diagnostics", icon: TestTube },

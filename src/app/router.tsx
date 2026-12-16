@@ -17,6 +17,7 @@ import { AdminControlPage } from "../pages/AdminControlPage";
 import { PawcareBookingPage } from "../pages/PawcareBookingPage";
 import { PawcareAppointmentsPage } from "../pages/PawcareAppointmentsPage";
 import { QuoteGeneratorPage } from "../pages/QuoteGeneratorPage";
+import { PawcareSlotFinderPage } from "../pages/PawcareSlotFinderPage";
 import { ClinicChatPage } from "../pages/ClinicChatPage";
 import { ProfilePage } from "../pages/ProfilePage";
 import { ForgotPasswordPage } from "../pages/ForgotPasswordPage";
@@ -79,6 +80,7 @@ export const router = createBrowserRouter([
           { path: "/pawcare/booking", element: <ModuleRoute moduleKey="pawcare.booking"><PawcareBookingPage /></ModuleRoute> },
           { path: "/pawcare/appointments", element: <ModuleRoute moduleKey="pawcare.appointments"><PawcareAppointmentsPage /></ModuleRoute> },
           { path: "/pawcare/quotes", element: <ModuleRoute moduleKey="pawcare.quotes"><QuoteGeneratorPage /></ModuleRoute> },
+          { path: "/pawcare/slot-finder", element: <ModuleRoute moduleKey="pawcare.slot-finder"><PawcareSlotFinderPage /></ModuleRoute> },
           { path: "/pawcare/chat", element: <ModuleRoute moduleKey="pawcare.chat"><ClinicChatPage /></ModuleRoute> },
           { path: "/pawcare/pharmacy", element: <ModuleRoute moduleKey="pawcare.pharmacy"><PawcarePlaceholderPage title="Pharmacy" icon={Pill} /></ModuleRoute> },
           { path: "/pawcare/diagnostics", element: <ModuleRoute moduleKey="pawcare.diagnostics"><DiagnosticsPage /></ModuleRoute> },
