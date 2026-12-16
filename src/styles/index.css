@@ -526,41 +526,34 @@ select {
   initial-value: 0deg;
 }
 
-.home-siri-halo {
+.home-halo-shell {
   position: relative;
   isolation: isolate;
-  border-radius: 28px;
+  border: 3px solid transparent;
+  border-radius: 26px;
   --home-halo-angle: 0deg;
   animation: home-halo-rotate 16s linear infinite;
+  background:
+    linear-gradient(var(--app-background), var(--app-background)) padding-box,
+    conic-gradient(from var(--home-halo-angle), #6b5cff, #28d7ff 18%, #7241ff 38%, #ff42b8 62%, #ff9d42 82%, #6b5cff) border-box;
+  box-shadow: 0 0 14px rgb(107 92 255 / 28%), 0 0 32px rgb(255 66 184 / 18%);
 }
 
-.home-siri-halo::before,
-.home-siri-halo::after {
+.home-halo-shell::before {
   position: absolute;
-  inset: -7px;
+  inset: -9px;
   z-index: -1;
-  padding: 2px;
-  border-radius: 34px;
+  border-radius: 35px;
   background: conic-gradient(from var(--home-halo-angle), #6b5cff, #28d7ff 18%, #7241ff 38%, #ff42b8 62%, #ff9d42 82%, #6b5cff);
+  filter: blur(22px);
+  opacity: 0.78;
   content: "";
   pointer-events: none;
-  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  mask-composite: exclude;
 }
 
-.home-siri-halo::before {
-  filter: blur(14px);
-  opacity: 0.64;
-}
-
-.home-siri-halo::after {
-  inset: -3px;
-  padding: 1.5px;
-  border-radius: 30px;
-  filter: blur(1.25px);
-  opacity: 0.82;
+.home-halo-content {
+  border-radius: 22px;
+  background: var(--app-background);
 }
 
 @keyframes home-halo-rotate {

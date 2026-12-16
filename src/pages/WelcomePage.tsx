@@ -89,7 +89,7 @@ export function WelcomePage() {
   const firstName = employee.displayName.replace(/^Dr\.\s+/, "").split(" ")[0] ?? employee.displayName;
 
   return (
-    <div className={homeHaloEnabled ? "home-siri-halo space-y-7" : "space-y-7"}>
+    <div className="space-y-7">
       <PageHeader
         eyebrow="Your workspace"
         title={`${getGreeting()}, ${firstName}.`}
@@ -103,7 +103,7 @@ export function WelcomePage() {
 
       {!isOutsourceAgent && <OperationalSummary />}
 
-      {!isOutsourceAgent && <TodaySnapshot />}
+      {!isOutsourceAgent && (homeHaloEnabled ? <div className="home-halo-shell"><div className="home-halo-content"><TodaySnapshot /></div></div> : <TodaySnapshot />)}
 
       <AgentProductivityDashboard employee={employee} />
 
