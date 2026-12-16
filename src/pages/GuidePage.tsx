@@ -10,6 +10,7 @@ type GuideTab = "packages" | "services" | "contacts" | "locations" | "map" | "di
 type PackageCategory = "all" | "wellness" | "grooming";
 type ServiceCategory = "consultation" | "vaccination" | "grooming" | "procedures" | "surgery" | "laboratory";
 type ServiceFilter = "all" | ServiceCategory;
+type PetFilter = "all" | "kitten" | "puppy" | "dog" | "cat";
 
 interface WellnessItem {
   name: string;
@@ -71,6 +72,13 @@ const serviceTabs: { id: ServiceFilter; label: string }[] = [
   { id: "surgery", label: "Surgery" },
   { id: "laboratory", label: "Laboratory" },
 ];
+const petFilters: { id: PetFilter; label: string }[] = [
+  { id: "all", label: "All pets" },
+  { id: "kitten", label: "Kitten" },
+  { id: "puppy", label: "Puppy" },
+  { id: "dog", label: "Dog" },
+  { id: "cat", label: "Cat" },
+];
 const serviceCardTone: Record<ServiceCategory, { border: string; badge: string; price: string }> = {
   consultation: { border: "border-l-info", badge: "bg-info-soft text-info", price: "text-info" },
   vaccination: { border: "border-l-warning", badge: "bg-warning-soft text-warning", price: "text-warning" },
@@ -92,7 +100,7 @@ function PriceBreakdown({ metadata }: { metadata: Record<string, unknown> }) {
     return Number.isFinite(value) ? [{ label: String(label), value }] : [];
   });
   if (!prices.length) return null;
-  return <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-default pt-3 sm:grid-cols-3">{prices.map(({ label, value }) => <div key={label}><dt className="text-[10px] leading-4 text-muted">{label}</dt><dd className="text-xs font-semibold text-primary">{rupees(value)}</dd></div>)}</dl>;
+  return <dl className="grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-3">{prices.map(({ label, value }) => <div key={label}><dt className="text-[11px] leading-4 text-muted">{label}</dt><dd className="text-sm font-semibold text-primary">{rupees(value)}</dd></div>)}</dl>;
 }
 const serviceDisplayName = (service: CatalogService) => service.name.trim() === service.sku ? String(service.metadata.sourceService ?? "").trim() || service.name : service.name;
 function serviceCategoryFor(service: CatalogService): ServiceCategory | null {
@@ -104,6 +112,21 @@ function serviceCategoryFor(service: CatalogService): ServiceCategory | null {
   if (/procedure/i.test(text)) return "procedures";
   if (/consult|health.?check/i.test(text) || /^(DTECGP|CONSULT)/i.test(service.sku)) return "consultation";
   return null;
+}
+function serviceMatchesPet(service: CatalogService, pet: PetFilter): boolean {
+  if (pet === "all") return true;
+  const text = [service.category, service.name, service.sku, service.description, ...Object.values(service.metadata).map(String)].join(" ").toLowerCase();
+  const forCats = /\b(cat|cats|kitten|kittens|feline)\b/.test(text);
+  const forDogs = /\b(dog|dogs|puppy|puppies|canine)\b/.test(text);
+  if (!forCats && !forDogs) return true;
+  if (pet === "cat" || pet === "kitten") return forCats;
+  return forDogs;
+}
+function serviceAudienceLabel(service: CatalogService): string {
+  const text = [service.category, service.name, service.sku, service.description, ...Object.values(service.metadata).map(String)].join(" ").toLowerCase();
+  const forCats = /\b(cat|cats|kitten|kittens|feline)\b/.test(text);
+  const forDogs = /\b(dog|dogs|puppy|puppies|canine)\b/.test(text);
+  return forCats && forDogs ? "Dogs & cats" : forCats ? "Cats" : forDogs ? "Dogs" : "All pets";
 }
 const matches = (query: string, ...values: (string | number | undefined)[]) => {
   const normalized = query.trim().toLowerCase();
@@ -243,6 +266,7 @@ function PackageSection() {
 
 function ServiceSection() {
   const [category, setCategory] = useState<ServiceFilter>("all");
+  const [pet, setPet] = useState<PetFilter>("all");
   const [services, setServices] = useState<CatalogService[]>([]);
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
@@ -261,18 +285,14 @@ function ServiceSection() {
     return () => { active = false; };
   }, []);
 
-  const selectedServices = useMemo(() => services.filter((service) => {
-    const serviceCategory = service.category.toLowerCase();
-    const isSubscriptionPackage = service.sku.startsWith("GROOM-PKG-") || serviceCategory === "grooming subscription";
-    const categoryMatch = category === "all" ? true
-      : category === "consultation" ? serviceCategory === "consultation"
-        : category === "vaccination" ? serviceCategory.startsWith("vaccination")
-          : category === "grooming" ? (service.sku.startsWith("NSGR") || service.sku.startsWith("BARK-GROOM-") || /groom|bath|express|trim|add-on/i.test(serviceCategory))
-            : category === "procedures" ? serviceCategory === "procedures"
-              : category === "surgery" ? serviceCategory.startsWith("surgery")
-                : serviceCategory.startsWith("laboratory");
-    return !isSubscriptionPackage && categoryMatch && matches(query, serviceDisplayName(service), service.sku, service.category, service.description, String(service.metadata.notes ?? ""));
-  }).sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name)), [category, query, services]);
+  const catalogServices = useMemo(() => services.filter((service) => !service.sku.startsWith("GROOM-PKG-") && service.category.toLowerCase() !== "grooming subscription"), [services]);
+  const petCounts = useMemo(() => Object.fromEntries(petFilters.map(({ id }) => [id, id === "all" ? catalogServices.length : catalogServices.filter((service) => serviceMatchesPet(service, id)).length])) as Record<PetFilter, number>, [catalogServices]);
+  const categoryCounts = useMemo(() => Object.fromEntries(serviceTabs.map(({ id }) => [id, catalogServices.filter((service) => (id === "all" || serviceCategoryFor(service) === id) && serviceMatchesPet(service, pet)).length])) as Record<ServiceFilter, number>, [catalogServices, pet]);
+  const selectedServices = useMemo(() => catalogServices.filter((service) => {
+    return (category === "all" || serviceCategoryFor(service) === category)
+      && serviceMatchesPet(service, pet)
+      && matches(query, serviceDisplayName(service), service.sku, service.category, service.description, ...Object.values(service.metadata).map(String));
+  }).sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name)), [category, catalogServices, pet, query]);
   const bestSellingServices = category === "grooming" ? selectedServices.filter((service) => /\bbest\s*selling\b/i.test(String(service.metadata.notes ?? ""))) : [];
   const regularServices = category === "grooming" ? selectedServices.filter((service) => !/\bbest\s*selling\b/i.test(String(service.metadata.notes ?? ""))) : selectedServices;
   const renderServiceCard = (service: CatalogService) => {
@@ -280,21 +300,32 @@ function ServiceSection() {
     const reference = cardCategory === "consultation" ? consultationReferences.find((item) => item.name.toLowerCase().includes("follow") === service.name.toLowerCase().includes("follow")) : undefined;
     const description = service.description || reference?.desc;
     const tone = serviceCardTone[cardCategory ?? "procedures"];
-    return <Card key={service.id} className={`flex h-full flex-col border-l-4 p-4 ${tone.border}`}><div className="flex items-start justify-between gap-3"><div className="min-w-0"><span className={`inline-flex rounded-full px-2 py-1 text-[10px] font-semibold ${tone.badge}`}>{service.category}</span><h3 className="mt-2 font-semibold text-primary">{serviceDisplayName(service)}</h3></div><div className="shrink-0 text-right"><span className="block text-[10px] text-muted">MRP</span><span className={`text-base font-bold ${tone.price}`}>{rupees(service.price)}</span></div></div><p className="mt-1 text-[11px] text-muted">SKU {service.sku}</p><PriceBreakdown metadata={service.metadata} />{description && <p className="mt-3 text-sm leading-5 text-secondary">{description}</p>}</Card>;
+    return <Card key={service.id} className={`flex h-full flex-col overflow-hidden border-l-4 p-0 ${tone.border}`}><div className="flex items-start justify-between gap-4 px-4 pt-4"><div className="min-w-0"><div className="flex flex-wrap gap-1.5"><span className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold ${tone.badge}`}>{service.category}</span><span className="inline-flex rounded-full bg-subtle px-2.5 py-1 text-[11px] font-medium text-secondary">{serviceAudienceLabel(service)}</span></div><h3 className="mt-2.5 text-base font-semibold leading-5 text-primary">{serviceDisplayName(service)}</h3></div><div className="shrink-0 rounded-lg bg-subtle px-3 py-2 text-right"><span className="block text-[10px] font-medium uppercase tracking-wide text-muted">MRP</span><span className={`text-lg font-bold tabular-nums ${tone.price}`}>{rupees(service.price)}</span></div></div><p className="px-4 pt-2 text-[11px] text-muted">SKU: {service.sku}</p>{description && <p className="px-4 pt-3 text-sm leading-5 text-secondary">{description}</p>}<div className="mt-4 border-t border-default px-4 pb-4 pt-3"><PriceBreakdown metadata={service.metadata} /></div></Card>;
   };
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Service category">{serviceTabs.map(({ id, label }) => <button key={id} type="button" role="tab" aria-selected={category === id} onClick={() => setCategory(id)} className={`min-h-9 rounded-full px-3.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${category === id ? "bg-brand text-on-brand" : "border border-default bg-elevated text-secondary hover:bg-hover"}`}>{label}</button>)}</div>
-      <section className="space-y-3">
-        <div className="flex flex-wrap items-end justify-between gap-3"><div><h2 className="text-lg font-semibold text-primary">{serviceTabs.find((item) => item.id === category)?.label} pricing</h2><p className="mt-1 text-sm text-secondary">Current rates and service details from Bark’s catalog.</p></div><span className="text-xs text-muted">{selectedServices.length} services</span></div>
-        <SearchBox value={query} onChange={setQuery} placeholder="Search service, category, or SKU" label="Search services" onClear={() => setQuery("")} />
+    <div className="grid items-start gap-5 lg:grid-cols-[220px_minmax(0,1fr)] xl:grid-cols-[240px_minmax(0,1fr)]">
+      <aside className="lg:sticky lg:top-36" aria-label="Service filters">
+        <Card className="overflow-hidden p-0">
+          <div className="border-b border-default bg-subtle/50 px-4 py-3"><h2 className="text-sm font-semibold text-primary">Find a service</h2><p className="mt-1 text-xs leading-5 text-muted">Choose a service type and pet.</p></div>
+          <div className="p-3">
+            <h3 className="px-2 pb-2 text-[11px] font-semibold uppercase tracking-wide text-muted">Service type</h3>
+            <nav aria-label="Filter by service type" className="grid grid-cols-2 gap-1 lg:block lg:space-y-1">{serviceTabs.map(({ id, label }) => <button key={id} type="button" aria-pressed={category === id} onClick={() => setCategory(id)} className={`flex min-h-10 w-full items-center justify-between gap-2 rounded-[var(--radius-control)] px-3 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${category === id ? "bg-active font-semibold text-brand-strong" : "text-secondary hover:bg-hover hover:text-primary"}`}><span>{label}</span><span className={`min-w-7 rounded-full px-1.5 py-0.5 text-center text-[11px] tabular-nums ${category === id ? "bg-brand-soft text-brand-strong" : "bg-subtle text-muted"}`}>{categoryCounts[id]}</span></button>)}</nav>
+            <div className="my-3 border-t border-default" />
+            <h3 className="px-2 pb-2 text-[11px] font-semibold uppercase tracking-wide text-muted">Pet type</h3>
+            <nav aria-label="Filter by pet type" className="grid grid-cols-2 gap-1 lg:block lg:space-y-1">{petFilters.map(({ id, label }) => <button key={id} type="button" aria-pressed={pet === id} onClick={() => setPet(id)} className={`flex min-h-10 w-full items-center justify-between gap-2 rounded-[var(--radius-control)] px-3 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${pet === id ? "bg-active font-semibold text-brand-strong" : "text-secondary hover:bg-hover hover:text-primary"}`}><span>{label}</span><span className={`min-w-7 rounded-full px-1.5 py-0.5 text-center text-[11px] tabular-nums ${pet === id ? "bg-brand-soft text-brand-strong" : "bg-subtle text-muted"}`}>{petCounts[id]}</span></button>)}</nav>
+          </div>
+        </Card>
+      </aside>
+      <section className="min-w-0 space-y-4" aria-labelledby="service-results-title">
+        <div className="flex flex-wrap items-end justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-brand">Service catalog</p><h2 id="service-results-title" className="mt-1 text-xl font-semibold text-primary">{serviceTabs.find((item) => item.id === category)?.label}</h2><p className="mt-1 text-sm text-secondary">Prices and details for {{ all: "all pets", kitten: "kittens", puppy: "puppies", dog: "dogs", cat: "cats" }[pet]}.</p></div><span className="rounded-full bg-subtle px-3 py-1.5 text-xs font-semibold text-secondary" aria-live="polite">{selectedServices.length} services</span></div>
+        <SearchBox value={query} onChange={setQuery} placeholder="Search by service name, pet, or SKU" label="Search services" onClear={() => setQuery("")} />
         {loading ? <Card className="p-8 text-center text-sm text-secondary">Loading the service catalog...</Card> : error ? <Card className="p-5 text-sm text-error">{error}</Card> : selectedServices.length ? <div className="space-y-5">
-          {!!bestSellingServices.length && <section className="space-y-3"><div><h3 className="text-base font-semibold text-primary">Best selling grooming services</h3><p className="mt-1 text-sm text-secondary">Highlighted from the Grooming pricing sheet.</p></div><div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">{bestSellingServices.map(renderServiceCard)}</div></section>}
-          {!!regularServices.length && <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">{regularServices.map(renderServiceCard)}</div>}
-        </div> : <EmptyState title="No services in this category yet" description="New prices will appear here when they are added to the catalog." />}
+          {!!bestSellingServices.length && <section className="space-y-3"><div><h3 className="text-base font-semibold text-primary">Best selling grooming services</h3><p className="mt-1 text-sm text-secondary">Highlighted from the Grooming pricing sheet.</p></div><div className="grid gap-3 xl:grid-cols-2 2xl:grid-cols-3">{bestSellingServices.map(renderServiceCard)}</div></section>}
+          {!!regularServices.length && <div className="grid gap-3 xl:grid-cols-2 2xl:grid-cols-3">{regularServices.map(renderServiceCard)}</div>}
+        </div> : <EmptyState title={query ? "No services match your search" : "No services in this selection"} description={query ? "Try a different service, pet, or SKU, or clear the search." : "Try another service type or pet filter."} />}
+        {category === "grooming" && <section className="space-y-3 border-t border-default pt-5"><div><h2 className="text-lg font-semibold text-primary">Grooming guidelines & eligibility</h2><p className="mt-1 text-sm text-secondary">Review these requirements before confirming a grooming appointment.</p></div><div className="grid gap-3 md:grid-cols-2">{groomingGuidelines.map((guideline) => <Card key={guideline.title} className="p-5"><div className="flex items-start gap-3"><span className="grid size-10 shrink-0 place-items-center rounded-full bg-brand-soft text-lg" aria-hidden="true">{guideline.icon}</span><div><h3 className="font-semibold text-primary">{guideline.title}</h3><ul className="mt-2 space-y-2">{guideline.points.map((point) => <li key={point} className="text-sm leading-6 text-secondary">{point}</li>)}</ul></div></div></Card>)}</div></section>}
       </section>
-      {category === "grooming" && <section className="space-y-3"><div><h2 className="text-lg font-semibold text-primary">Grooming guidelines & eligibility</h2><p className="mt-1 text-sm text-secondary">Review these requirements before confirming a grooming appointment.</p></div><div className="grid gap-3 md:grid-cols-2">{groomingGuidelines.map((guideline) => <Card key={guideline.title} className="p-5"><div className="flex items-start gap-3"><span className="grid size-10 shrink-0 place-items-center rounded-full bg-brand-soft text-lg" aria-hidden="true">{guideline.icon}</span><div><h3 className="font-semibold text-primary">{guideline.title}</h3><ul className="mt-2 space-y-2">{guideline.points.map((point) => <li key={point} className="text-sm leading-6 text-secondary">{point}</li>)}</ul></div></div></Card>)}</div></section>}
     </div>
   );
 }
