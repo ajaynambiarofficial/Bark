@@ -24,7 +24,6 @@ interface WellnessItem {
   perk?: string;
 }
 interface WellnessGroup { group: string; note: string; items: WellnessItem[] }
-interface ConsultationReference { name: string; desc: string }
 interface GroomingGuideline { icon: string; title: string; points: string[] }
 interface Clinic {
   clinic: string; lat: number; lng: number; number: string; manager: string; email: string; phone: string;
@@ -35,7 +34,6 @@ interface CatalogService { id: string; sku: string; name: string; category: stri
 interface ApiEnvelope<T> { data: T; error?: { message?: string } }
 
 const wellnessGroups = guideData.WELLNESS_PACKAGES as WellnessGroup[];
-const consultationReferences = guideData.CONSULTATION_PRICES as ConsultationReference[];
 const groomingGuidelines = guideData.GROOMING_GUIDELINES as GroomingGuideline[];
 const clinics = guideData.CLINIC_POC as Clinic[];
 const escalationChain = guideData.ESCALATION_CHAIN as EscalationContact[];
@@ -100,7 +98,7 @@ function PriceBreakdown({ metadata }: { metadata: Record<string, unknown> }) {
     return Number.isFinite(value) ? [{ label: String(label), value }] : [];
   });
   if (!prices.length) return null;
-  return <dl className="grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-3">{prices.map(({ label, value }) => <div key={label}><dt className="text-[11px] leading-4 text-muted">{label}</dt><dd className="text-sm font-semibold text-primary">{rupees(value)}</dd></div>)}</dl>;
+  return <details className="group border-t border-default pt-3"><summary className="flex min-h-8 cursor-pointer list-none items-center justify-between text-xs font-semibold text-secondary marker:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">Pricing options<ChevronDown size={15} className="text-muted transition-transform group-open:rotate-180" aria-hidden="true" /></summary><dl className="grid grid-cols-2 gap-x-3 gap-y-2 pb-1 pt-2 sm:grid-cols-3">{prices.map(({ label, value }) => <div key={label}><dt className="text-[11px] leading-4 text-muted">{label}</dt><dd className="text-sm font-semibold text-primary">{rupees(value)}</dd></div>)}</dl></details>;
 }
 const serviceDisplayName = (service: CatalogService) => service.name.trim() === service.sku ? String(service.metadata.sourceService ?? "").trim() || service.name : service.name;
 function serviceCategoryFor(service: CatalogService): ServiceCategory | null {
@@ -310,10 +308,8 @@ function ServiceSection() {
   const regularServices = category === "grooming" ? selectedServices.filter((service) => !/\bbest\s*selling\b/i.test(String(service.metadata.notes ?? ""))) : selectedServices;
   const renderServiceCard = (service: CatalogService) => {
     const cardCategory = category === "all" ? serviceCategoryFor(service) : category;
-    const reference = cardCategory === "consultation" ? consultationReferences.find((item) => item.name.toLowerCase().includes("follow") === service.name.toLowerCase().includes("follow")) : undefined;
-    const description = service.description || reference?.desc;
     const tone = serviceCardTone[cardCategory ?? "procedures"];
-    return <Card key={service.id} className={`flex h-full flex-col overflow-hidden border-l-4 p-0 ${tone.border}`}><div className="flex items-start justify-between gap-4 px-4 pt-4"><div className="min-w-0"><div className="flex flex-wrap gap-1.5"><span className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold ${tone.badge}`}>{service.category}</span><span className="inline-flex rounded-full bg-subtle px-2.5 py-1 text-[11px] font-medium text-secondary">{serviceAudienceLabel(service)}</span></div><h3 className="mt-2.5 text-base font-semibold leading-5 text-primary">{serviceDisplayName(service)}</h3></div><div className="shrink-0 rounded-lg bg-subtle px-3 py-2 text-right"><span className="block text-[10px] font-medium uppercase tracking-wide text-muted">MRP</span><span className={`text-lg font-bold tabular-nums ${tone.price}`}>{rupees(service.price)}</span></div></div><p className="px-4 pt-2 text-[11px] text-muted">SKU: {service.sku}</p>{description && <p className="px-4 pt-3 text-sm leading-5 text-secondary">{description}</p>}<div className="mt-4 border-t border-default px-4 pb-4 pt-3"><PriceBreakdown metadata={service.metadata} /></div></Card>;
+    return <Card key={service.id} className={`flex h-full flex-col overflow-hidden border-l-4 p-0 ${tone.border}`}><div className="flex items-start justify-between gap-4 p-4"><div className="min-w-0"><div className="flex flex-wrap gap-1.5"><span className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold ${tone.badge}`}>{service.category}</span><span className="inline-flex rounded-full bg-subtle px-2.5 py-1 text-[11px] font-medium text-secondary">{serviceAudienceLabel(service)}</span></div><h3 className="mt-2.5 text-base font-semibold leading-5 text-primary">{serviceDisplayName(service)}</h3></div><div className="shrink-0 rounded-lg bg-subtle px-3 py-2 text-right"><span className="block text-[10px] font-medium uppercase tracking-wide text-muted">MRP</span><span className={`text-lg font-bold tabular-nums ${tone.price}`}>{rupees(service.price)}</span></div></div><div className="mt-auto px-4 pb-4"><PriceBreakdown metadata={service.metadata} /></div></Card>;
   };
 
   return (
