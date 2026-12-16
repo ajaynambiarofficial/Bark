@@ -11,6 +11,7 @@ export const dataSources = {
   internalApi: {
     baseUrl: apiBaseUrl,
     dashboardSummary: `${apiBaseUrl}/dashboard/summary`,
+    bookingAgentTypes: `${apiBaseUrl}/dashboard/booking-agent-types`,
     bookings: `${apiBaseUrl}/bookings`,
     calendarEvents: `${apiBaseUrl}/calendar/events`,
     escalations: `${apiBaseUrl}/escalations`,

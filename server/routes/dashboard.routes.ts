@@ -5,6 +5,7 @@ import { db } from "../db/client.js";
 import { agentGoals, auditEvents, bookings, clinics, escalations, roles, users } from "../db/schema.js";
 import { requirePermission } from "../middleware/auth.js";
 import { parseQuery } from "../lib/validation.js";
+import { ApiError } from "../lib/errors.js";
 
 const router = Router();
 const dateQuery = z.object({ from: z.coerce.date().default(() => new Date(new Date().setHours(0, 0, 0, 0))), to: z.coerce.date().default(() => new Date()) });
@@ -45,6 +46,22 @@ router.get("/external-productivity-agents", requirePermission("dashboard:view:ex
   const companyMatchKeys = new Set(activeUsers.filter((account) => !isExternalAccount(account)).flatMap(accountMatchKeys));
   const matchKeys = outsourceAgents.filter(isExternalAccount).flatMap(accountMatchKeys).filter((key) => !companyMatchKeys.has(key));
   response.json({ data: [...new Set(matchKeys)] });
+});
+
+router.get("/booking-agent-types", async (request, response, next) => {
+  if (!request.auth?.permissions.has("dashboard:view:team") && !request.auth?.permissions.has("dashboard:view:global")) {
+    return next(new ApiError(403, "PERMISSION_DENIED", "You do not have permission to view team bookings."));
+  }
+  const agents = await db.select({ email: users.email, displayName: users.displayName, role: roles.key })
+    .from(users)
+    .innerJoin(roles, eq(users.roleId, roles.id))
+    .where(and(eq(users.accountStatus, "active"), inArray(roles.key, ["sales-agent", "outsource-agent"])));
+  const normalize = (value: string) => value.toLocaleLowerCase().replace(/[^a-z0-9]/g, "");
+  const data = agents.flatMap((agent) => {
+    const keys = [agent.displayName, agent.email, agent.email.split("@")[0] ?? ""].map(normalize).filter(Boolean);
+    return keys.map((key) => ({ key, type: agent.role === "outsource-agent" ? "outsource" : "inhouse" }));
+  });
+  response.json({ data });
 });
 
 router.get("/summary", requirePermission("dashboard:view:self"), async (request, response) => {
