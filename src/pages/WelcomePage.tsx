@@ -13,6 +13,7 @@ import { OperationalSummary } from "../components/dashboard/OperationalSummary";
 import { MyAgentGoals } from "../components/dashboard/MyAgentGoals";
 import { AgentProductivityDashboard } from "../components/dashboard/AgentProductivityDashboard";
 import { loadMyRoster, type RosterDay } from "../features/dashboard/roster.service";
+import { BookingAgentFilterProvider } from "../features/dashboard/BookingAgentFilterContext";
 
 const apiBase = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, "") ?? "/api";
 
@@ -89,6 +90,7 @@ export function WelcomePage() {
   const firstName = employee.displayName.replace(/^Dr\.\s+/, "").split(" ")[0] ?? employee.displayName;
 
   return (
+    <BookingAgentFilterProvider>
     <div className="space-y-7">
       <PageHeader
         eyebrow="Your workspace"
@@ -157,5 +159,6 @@ export function WelcomePage() {
 
       <p className="text-xs leading-5 text-muted">Operational data and permissions are provided by Bark's secured backend services.</p>
     </div>
+    </BookingAgentFilterProvider>
   );
 }
