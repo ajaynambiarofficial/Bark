@@ -42,7 +42,7 @@ export function createApp() {
         connectSrc: ["'self'", "https://docs.google.com", "https://*.googleusercontent.com", "https://accounts.google.com/gsi/", "https://huggingface.co", "https://*.huggingface.co", "https://*.hf.co", "https://cdn.jsdelivr.net"],
         frameSrc: ["'self'", "https://accounts.google.com/gsi/", "https://script.google.com", "https://*.googleusercontent.com"],
         imgSrc: ["'self'", "data:", "https://tile.openstreetmap.org"],
-        scriptSrc: ["'self'", "'wasm-unsafe-eval'", "https://accounts.google.com/gsi/client"],
+        scriptSrc: ["'self'", "'wasm-unsafe-eval'", "https://accounts.google.com/gsi/client", "https://cdn.jsdelivr.net"],
         workerSrc: ["'self'", "blob:"],
         styleSrc: ["'self'", "'unsafe-inline'", "https:"],
         // Local LAN testing uses HTTP; upgrading same-origin bundles to HTTPS leaves the SPA blank.
