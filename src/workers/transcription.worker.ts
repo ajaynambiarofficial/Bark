@@ -7,7 +7,7 @@ type WorkerResponse =
   | { type: "error"; message: string };
 
 let transcriber: AutomaticSpeechRecognitionPipeline | null = null;
-env.backends.onnx.wasm!.wasmPaths = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/";
+env.backends.onnx.wasm!.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.0-dev.20260914-8d85527a0/dist/";
 
 function send(message: WorkerResponse) {
   self.postMessage(message);
