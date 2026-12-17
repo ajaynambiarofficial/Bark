@@ -9,7 +9,6 @@ const schema = z.object({
   APP_ORIGIN: z.string().url().default("http://localhost:5173"),
   GOOGLE_CLIENT_ID: z.string().min(1).optional(),
   GOOGLE_CLIENT_SECRET: z.string().min(1).optional(),
-  OPENAI_API_KEY: z.string().min(1).optional(),
   GROQ_API_KEY: z.string().min(1).optional(),
   MAIL_TOKEN_ENCRYPTION_KEY: z.string().regex(/^[A-Fa-f0-9]{64}$/).optional(),
   SESSION_COOKIE_NAME: z.string().min(3).default("bark_session"),
@@ -34,6 +33,12 @@ const schema = z.object({
   LOCAL_TEAM_LEAD_PASSWORD: z.string().min(14).optional(),
   LOCAL_CLINIC_MANAGER_EMAIL: z.string().email().optional(),
   LOCAL_CLINIC_MANAGER_PASSWORD: z.string().min(14).optional(),
+  TEST_MANAGER_EMAIL: z.string().email().optional(),
+  TEST_MANAGER_PASSWORD: z.string().min(14).optional(),
+  TEST_AGENT_EMAIL: z.string().email().optional(),
+  TEST_AGENT_PASSWORD: z.string().min(14).optional(),
+  TEST_OUTSOURCE_EMAIL: z.string().email().optional(),
+  TEST_OUTSOURCE_PASSWORD: z.string().min(14).optional(),
 });
 
 const parsed = schema.safeParse(process.env);

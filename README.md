@@ -124,6 +124,7 @@ Open <http://localhost:5173>. The API runs on <http://127.0.0.1:3000>; Vite prox
 | `APP_ORIGIN` | Trusted browser origin and OAuth callback base; local default is `http://localhost:5173`. |
 | `PORT`, `NODE_ENV`, `DATABASE_SSL`, `TRUST_PROXY`, `LOG_LEVEL` | Server runtime and deployment behavior. |
 | `GOD_EMAIL`, `GOD_PASSWORD` | Optional bootstrap administrator for `npm run db:seed`; use a unique password of at least 14 characters. |
+| `TEST_MANAGER_*`, `TEST_AGENT_*`, `TEST_OUTSOURCE_*` | Optional test logins; configure all three email/password pairs to create role-specific accounts at API startup. Existing test accounts are not reset. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google identity and server-side OAuth integrations. |
 | `VITE_GOOGLE_CLIENT_ID` | Google Identity Services client ID embedded in the frontend build when Google sign-in is enabled. |
 | `MAIL_TOKEN_ENCRYPTION_KEY` | 64-character hexadecimal key used to encrypt the shared Google mailbox refresh token at rest. Use a different key per environment. |
@@ -134,6 +135,8 @@ Open <http://localhost:5173>. The API runs on <http://127.0.0.1:3000>; Vite prox
 | `RENDER_DEPLOY_HOOK_URL` | Optional local-only secret for `npm run deploy:render`. Never commit it. |
 
 Google login, Gmail sending, and Google Sheets synchronization are separate capabilities. Each needs the relevant Google Cloud API, OAuth client settings, scopes, callback URLs, and account authorization. A connection made in the local database does not authorize the Render database, and vice versa.
+
+Test logins use the `sales-manager`, `sales-agent`, and `outsource-agent` permissions. The test manager can access team-level booking and operational data; keep its credentials restricted to intended testers.
 
 ## Data sources and synchronization
 

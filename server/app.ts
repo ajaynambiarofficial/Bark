@@ -23,7 +23,6 @@ import { clinicMapRouter } from "./routes/clinic-map.routes.js";
 import { publicRouter } from "./routes/public.routes.js";
 import { escalationReportsRouter } from "./routes/escalation-reports.routes.js";
 import { searchRouter } from "./routes/search.routes.js";
-import { audioTranscriptionRouter } from "./routes/audio-transcription.routes.js";
 import { novaRouter } from "./routes/nova.routes.js";
 import { pool } from "./db/client.js";
 import { resolve } from "node:path";
@@ -40,10 +39,11 @@ export function createApp() {
       directives: {
         // Google Sheets export URLs redirect from docs.google.com to a dynamic
         // googleusercontent.com host before returning the CSV response.
-        connectSrc: ["'self'", "https://docs.google.com", "https://*.googleusercontent.com", "https://accounts.google.com/gsi/"],
+        connectSrc: ["'self'", "https://docs.google.com", "https://*.googleusercontent.com", "https://accounts.google.com/gsi/", "https://huggingface.co", "https://*.huggingface.co", "https://*.hf.co", "https://cdn.jsdelivr.net"],
         frameSrc: ["'self'", "https://accounts.google.com/gsi/", "https://script.google.com", "https://*.googleusercontent.com"],
         imgSrc: ["'self'", "data:", "https://tile.openstreetmap.org"],
-        scriptSrc: ["'self'", "https://accounts.google.com/gsi/client"],
+        scriptSrc: ["'self'", "'wasm-unsafe-eval'", "https://accounts.google.com/gsi/client"],
+        workerSrc: ["'self'", "blob:"],
         styleSrc: ["'self'", "'unsafe-inline'", "https:"],
         // Local LAN testing uses HTTP; upgrading same-origin bundles to HTTPS leaves the SPA blank.
         upgradeInsecureRequests: env.APP_ORIGIN.startsWith("https://") ? [] : null,
@@ -93,7 +93,6 @@ export function createApp() {
   app.use("/api/customers", customerRouter);
   app.use("/api/notices", noticeRouter);
   app.use("/api/team-emails", teamEmailRouter);
-  app.use("/api/audio-transcriptions", audioTranscriptionRouter);
   app.use("/api/nova", novaRouter);
   app.use("/api/admin", adminRouter);
   if (env.isProduction) {

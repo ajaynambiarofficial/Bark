@@ -45,6 +45,18 @@ services:
         sync: false
       - key: GOD_PASSWORD
         sync: false
+      - key: TEST_MANAGER_EMAIL
+        sync: false
+      - key: TEST_MANAGER_PASSWORD
+        sync: false
+      - key: TEST_AGENT_EMAIL
+        sync: false
+      - key: TEST_AGENT_PASSWORD
+        sync: false
+      - key: TEST_OUTSOURCE_EMAIL
+        sync: false
+      - key: TEST_OUTSOURCE_PASSWORD
+        sync: false
       - key: SESSION_COOKIE_NAME
         value: bark_session
       - key: SESSION_TTL_HOURS
