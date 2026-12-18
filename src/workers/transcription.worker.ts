@@ -18,11 +18,16 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
   try {
     if (!transcriber) {
       send({ type: "progress", message: "Loading Whisper Small. First use downloads about 300 MB…" });
+      let lastReportedProgress = -1;
       transcriber = await pipeline("automatic-speech-recognition", "onnx-community/whisper-small", {
         dtype: "q4",
         progress_callback: (progress) => {
           if (progress.status === "progress" && typeof progress.progress === "number") {
-            send({ type: "progress", message: `Loading Whisper Small… ${Math.round(progress.progress)}%` });
+            const percentage = Math.round(progress.progress);
+            if (percentage !== lastReportedProgress) {
+              lastReportedProgress = percentage;
+              send({ type: "progress", message: `Loading Whisper Small… ${percentage}%` });
+            }
           }
         },
       }) as AutomaticSpeechRecognitionPipeline;
