@@ -122,7 +122,7 @@ export function AudioTranscriptionPage() {
         <div className="mx-auto max-w-3xl space-y-5">
           <div>
             <h2 className="text-base font-semibold text-primary">Upload audio</h2>
-            <p className="mt-1 text-sm leading-5 text-secondary">Free local Whisper model. Supported: MP3, MP4, M4A, MPEG, MPGA, FLAC, OGG, WAV, and WEBM - up to 25 MB and 30 minutes.</p>
+            <p className="mt-1 text-sm leading-5 text-secondary">Whisper Small runs on this device for free. First use downloads about 300 MB and caches it in this browser. Supported: MP3, MP4, M4A, MPEG, MPGA, FLAC, OGG, WAV, and WEBM - up to 25 MB and 30 minutes.</p>
           </div>
 
           <input

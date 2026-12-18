@@ -7,6 +7,7 @@ type WorkerResponse =
   | { type: "error"; message: string };
 
 let transcriber: AutomaticSpeechRecognitionPipeline | null = null;
+env.useBrowserCache = true;
 env.backends.onnx.wasm!.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.0-dev.20260914-8d85527a0/dist/";
 
 function send(message: WorkerResponse) {
@@ -16,12 +17,12 @@ function send(message: WorkerResponse) {
 self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
   try {
     if (!transcriber) {
-      send({ type: "progress", message: "Downloading the free speech model…" });
-      transcriber = await pipeline("automatic-speech-recognition", "onnx-community/whisper-tiny", {
+      send({ type: "progress", message: "Loading Whisper Small. First use downloads about 300 MB…" });
+      transcriber = await pipeline("automatic-speech-recognition", "onnx-community/whisper-small", {
         dtype: "q4",
         progress_callback: (progress) => {
           if (progress.status === "progress" && typeof progress.progress === "number") {
-            send({ type: "progress", message: `Preparing speech model… ${Math.round(progress.progress)}%` });
+            send({ type: "progress", message: `Loading Whisper Small… ${Math.round(progress.progress)}%` });
           }
         },
       }) as AutomaticSpeechRecognitionPipeline;

@@ -23,7 +23,7 @@ const descriptions: Record<AppModuleKey, string> = {
   "team.guide": "Look up service and package details, clinic contacts, and locations.",
   "team.notice-board": "Read company updates, acknowledge important notices, and comment.",
   "team.team-email": "Eligible team leads and managers can draft updates and email selected staff.",
-  "team.audio-transcription": "Upload supported audio files to create a transcript. Audio is sent to OpenAI for processing.",
+  "team.audio-transcription": "Transcribe supported audio files locally with Whisper. The first use downloads the model to your browser; audio stays on your device.",
   "pawcare.booking": "Book Pawcare services and check customer and package details.",
   "pawcare.appointments": "Review appointments, update their status, and reschedule work.",
   "pawcare.quotes": "Prepare and save service estimates for customers.",
