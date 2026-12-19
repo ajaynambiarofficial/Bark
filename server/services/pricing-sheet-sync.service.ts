@@ -4,6 +4,7 @@ import { db } from "../db/client.js";
 import { catalogSyncState, clinicServices, clinics, services } from "../db/schema.js";
 import { logger } from "../lib/logger.js";
 import { getGoogleSheetsAccessToken } from "./gmail-api.service.js";
+import { parseGroomingPackageMetadata } from "./grooming-package-row.js";
 
 const columns = {
   Grooming: { width: 18, category: 0, name: 1, sku: 2, price: 6, duration: 16, active: -1 },
@@ -42,7 +43,7 @@ function serviceKey(name: string, category: string) {
 
 function syncedMetadata(sheetName: SheetName, metadata: Record<string, unknown>) {
   const fields: Record<SheetName, string[]> = {
-    Grooming: ["sourceCategory", "petSize", "petType", "effectiveDate", "notes", "sessions", "priceMrp", "priceNewToPlatform", "priceNewToBusiness", "priceClinicalRepeat", "packageService", "originalPrice", "pricePerVisit", "savingsPercent", "availability"],
+    Grooming: ["sourceCategory", "petSize", "petType", "effectiveDate", "notes", "sessions", "priceMrp", "priceNewToPlatform", "priceNewToBusiness", "priceClinicalRepeat", "packageService", "originalPrice", "packageMrp", "pricePerVisit", "savingsPercent", "availability"],
     Consultation: ["sourceCategory", "effectiveDate", "petSize", "sourceService", "priceMrp", "priceNewToPlatform", "priceNewToBusiness", "priceClinicalRepeat", "validity", "clinicAvailability", "petMultiplicity", "url"],
     Vaccinations: ["sourceCategory", "effectiveDate", "petSize", "sessions", "priceMrp", "priceNewToPlatform", "priceNewToBusiness", "priceClinicalRepeat", "validity", "clinicAvailability", "petMultiplicity", "notes"],
     Surgeries: ["sourceService", "petSize", "effectiveDate", "notes", "priceMrp"],
@@ -92,17 +93,7 @@ function parseRow(sheetName: SheetName, raw: string[], index: number): ParsedRow
   const metadata: Record<string, unknown> = {};
   if (sheetName === "Grooming") {
     if (isGroomingPackage) {
-      Object.assign(metadata, {
-        sourceCategory,
-        packageService: name,
-        effectiveDate: values[3] ?? "",
-        sessions: values[4] ?? "",
-        petType: values[5] ?? "",
-        originalPrice: amount(values[7] ?? ""),
-        pricePerVisit: amount(values[9] ?? ""),
-        savingsPercent: (() => { const value = amount(values[10] ?? "") ?? 0; return Math.round((value > 0 && value <= 1 ? value * 100 : value) * 10) / 10; })(),
-        availability: /anyday/i.test(sourceCategory) ? "Any day" : "Weekdays",
-      });
+      Object.assign(metadata, parseGroomingPackageMetadata(values, sourceCategory));
     } else {
       Object.assign(metadata, { sourceCategory, sourceService: name, effectiveDate: values[3] ?? "", sessions: values[4] ?? "", petSize: values[5] ?? "", notes: values[17] ?? "" });
     }
