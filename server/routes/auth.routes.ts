@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { raw, Router } from "express";
 import { and, count, eq, gt, isNull, sql } from "drizzle-orm";
 import { OAuth2Client } from "google-auth-library";
@@ -23,6 +23,17 @@ const loginSchema = z.object({ email: z.string().email().transform((value) => va
 const googleLoginSchema = z.object({ credential: z.string().min(1).max(10_000) });
 const forgotPasswordSchema = z.object({ email: z.string().email().transform((value) => value.trim().toLowerCase()) });
 const resetPasswordSchema = z.object({ token: z.string().min(32).max(128), password: z.string().min(14).max(1024) });
+
+function googleProvisioningPolicy(email: string) {
+  const domain = email.slice(email.lastIndexOf("@") + 1);
+  if (domain === "supertails.com" || domain === "supertails.in") {
+    return { roleKey: "sales-agent", department: "Sales" } as const;
+  }
+  if (domain === "starwalkspl.com") {
+    return { roleKey: "outsource-agent", department: "Outsource" } as const;
+  }
+  return null;
+}
 const profileSchema = z.object({
   displayName: z.string().trim().min(2).max(160),
   contactPhone: z.string().trim().max(40).nullable(),
@@ -109,9 +120,57 @@ router.post("/google", async (request, response) => {
     throw new ApiError(401, "GOOGLE_EMAIL_UNVERIFIED", "Use a Google account with a verified email address.");
   }
 
-  const [record] = await db.select({ id: users.id, accountStatus: users.accountStatus, lockedUntil: users.lockedUntil })
+  let [record] = await db.select({ id: users.id, accountStatus: users.accountStatus, lockedUntil: users.lockedUntil })
     .from(users).where(eq(sql`lower(${users.email})`, email)).limit(1);
-  if (!record) throw new ApiError(403, "ACCOUNT_UNAVAILABLE", "This Google account is not provisioned. Contact an administrator for access.");
+  if (!record) {
+    const policy = googleProvisioningPolicy(email);
+    if (!policy) throw new ApiError(403, "ACCOUNT_UNAVAILABLE", "This Google account is not provisioned. Contact an administrator for access.");
+
+    record = await db.transaction(async (transaction) => {
+      const [existing] = await transaction.select({ id: users.id, accountStatus: users.accountStatus, lockedUntil: users.lockedUntil })
+        .from(users).where(eq(sql`lower(${users.email})`, email)).limit(1);
+      if (existing) return existing;
+
+      const [role] = await transaction.select({ id: roles.id, active: roles.active }).from(roles)
+        .where(eq(roles.key, policy.roleKey)).limit(1);
+      if (!role?.active) throw new ApiError(503, "GOOGLE_PROVISIONING_UNAVAILABLE", "Automatic account setup is temporarily unavailable. Contact an administrator.");
+
+      const displayName = payload?.name?.trim().slice(0, 160) || email.slice(0, email.indexOf("@")).slice(0, 160);
+      const passwordHash = await hashPassword(randomBytes(48).toString("base64url"));
+      const [created] = await transaction.insert(users).values({
+        employeeCode: `SSO-${randomUUID()}`,
+        email,
+        displayName,
+        passwordHash,
+        roleId: role.id,
+        department: policy.department,
+        assignment: "Unassigned",
+        clearanceLevel: 10,
+        accountStatus: "active",
+      }).onConflictDoNothing().returning({ id: users.id, accountStatus: users.accountStatus, lockedUntil: users.lockedUntil });
+
+      if (created) {
+        await transaction.insert(auditEvents).values({
+          actorId: null,
+          actorRole: "system",
+          action: "auth.google_auto_provisioned",
+          entityType: "user",
+          entityId: created.id,
+          newValue: { email, roleKey: policy.roleKey, rule: "verified-google-email-domain" },
+          reason: "Account created by the configured Google email domain policy.",
+          requestId: request.requestId,
+          ipAddress: request.ip ?? null,
+        });
+        return created;
+      }
+
+      // Another sign-in may have created this email concurrently. Keep that row's role and status.
+      const [raced] = await transaction.select({ id: users.id, accountStatus: users.accountStatus, lockedUntil: users.lockedUntil })
+        .from(users).where(eq(sql`lower(${users.email})`, email)).limit(1);
+      if (!raced) throw new ApiError(500, "GOOGLE_PROVISIONING_FAILED", "The account could not be created. Please try again.");
+      return raced;
+    });
+  }
   const [accountRole] = await db.select({ active: roles.active }).from(users).innerJoin(roles, eq(users.roleId, roles.id)).where(eq(users.id, record.id)).limit(1);
   if (!accountRole?.active) throw new ApiError(403, "ACCOUNT_UNAVAILABLE", "This account is unavailable. Contact an administrator for access.");
   const active = record.accountStatus === "active" && (!record.lockedUntil || record.lockedUntil <= new Date());
