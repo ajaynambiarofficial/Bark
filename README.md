@@ -195,6 +195,12 @@ The optional deploy hook only asks Render to deploy the latest commit for the se
 2. Store its URL in the local `.env` as `RENDER_DEPLOY_HOOK_URL`.
 3. Run `npm run deploy:render`.
 
+## Deploying to Flarelax
+
+Bark serves the Vite build from the Express API, so deploy it as one Node.js app. Use `npm run build` as the build command and `npm start` as the start command; `npm start` applies database migrations before starting the API. Set `NODE_ENV=production`, `DATABASE_URL`, `DATABASE_SSL=true`, `APP_ORIGIN` to the deployed app URL, and `TRUST_PROXY=true`. Add the existing integration settings from the current host as needed, keeping secret values in the Flarelax environment settings.
+
+For a new empty database, run `npm run db:seed` once with a unique `GOD_EMAIL` and `GOD_PASSWORD` configured to create the initial administrator and built-in access data. Do not run the seed command on every application start. Update Google OAuth authorized origins and the Team Email callback URL (`{APP_ORIGIN}/api/team-emails/google/callback`) for the new app URL.
+
 ## Contributing and project notes
 
 - Keep API authorization and input validation on the server, even when client-side validation exists.
