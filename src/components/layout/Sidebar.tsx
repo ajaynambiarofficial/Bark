@@ -1,4 +1,4 @@
-import { Activity, AlertCircle, AudioLines, BookOpen, CalendarDays, ChevronsLeft, ChevronsRight, Clock3, FileText, House, Mail, Megaphone, MessageCircle, Pill, Settings2, Stethoscope, TestTube, Trophy, X } from "lucide-react";
+import { Activity, AlertCircle, AudioLines, BookOpen, CalendarDays, ChevronsLeft, ChevronsRight, Clock3, FileSpreadsheet, FileText, House, Mail, Megaphone, MessageCircle, Pill, Settings2, Stethoscope, TestTube, Trophy, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { BarkLogo } from "../brand/BarkLogo";
 import { SidebarItem } from "./SidebarItem";
@@ -98,6 +98,8 @@ export function Sidebar({
     { key: "pawcare.pharmacy" as const, to: "/pawcare/pharmacy", label: "Pharmacy", icon: Pill },
     { key: "pawcare.diagnostics" as const, to: "/pawcare/diagnostics", label: "Diagnostics", icon: TestTube },
   ].filter((item) => isEnabled(item.key));
+  const workspaceModules = [{ key: "team.workspace" as const, to: "/workspace", label: "Sheets", icon: FileSpreadsheet }]
+    .filter((item) => isEnabled(item.key));
   const nav = (
     <>
       <div className="flex h-[72px] items-center justify-between border-b border-default px-4">
@@ -122,6 +124,7 @@ export function Sidebar({
 
       <nav className="flex-1 space-y-1.5 px-3 py-5" aria-label="Primary navigation">
         {teamModules.length > 0 && <>{!collapsed && <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">Team</p>}{teamModules.map((item) => <SidebarItem key={item.key} to={item.to} label={item.label} icon={item.icon} collapsed={collapsed} onNavigate={onCloseMobile} tourId={item.key} />)}</>}
+        {workspaceModules.length > 0 && <><div className="my-3 border-t border-default" aria-hidden="true" />{!collapsed && <p data-tour="workspace-heading" className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">Workspace</p>}{workspaceModules.map((item) => <SidebarItem key={item.key} to={item.to} label={item.label} icon={item.icon} collapsed={collapsed} onNavigate={onCloseMobile} tourId={item.key} />)}</>}
         {(employee.role === "god" || employee.role === "system-administrator") && <SidebarItem to="/admin" label="Admin Control" icon={Settings2} collapsed={collapsed} onNavigate={onCloseMobile} tourId="admin-control" />}
         {pawcareModules.length > 0 && <><div className="my-3 border-t border-default" aria-hidden="true" />{!collapsed && <p data-tour="pawcare-heading" className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">Pawcare</p>}{pawcareModules.map((item) => <SidebarItem key={item.key} to={item.to} label={item.label} icon={item.icon} collapsed={collapsed} onNavigate={onCloseMobile} tourId={item.key} />)}</>}
       </nav>

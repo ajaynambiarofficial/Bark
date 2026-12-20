@@ -4,6 +4,7 @@ export const PERMISSIONS = [
   "escalations:view", "escalations:create", "escalations:comment", "escalations:assign", "escalations:tier:2", "escalations:tier:3", "escalations:close", "escalations:manage:any",
   "calendar:view", "calendar:manage",
   "clinics:view", "clinics:manage", "services:view", "services:manage",
+  "workspace:view", "workspace:manage",
   "admin:users", "admin:roles", "admin:workflows", "admin:settings", "admin:data", "admin:audit", "admin:emergency",
 ] as const;
 
@@ -24,7 +25,7 @@ export const BUILT_IN_ROLES = {
   god: { name: "GOD / Super Admin", clearance: 100 },
 } as const;
 
-const common = ["dashboard:view:self", "bookings:view", "bookings:status:update", "bookings:cancel", "escalations:view", "escalations:comment", "calendar:view", "clinics:view", "services:view"];
+const common = ["dashboard:view:self", "bookings:view", "bookings:status:update", "bookings:cancel", "escalations:view", "escalations:comment", "calendar:view", "clinics:view", "services:view", "workspace:view"];
 
 export const BUILT_IN_ROLE_PERMISSIONS: Record<keyof typeof BUILT_IN_ROLES, readonly string[]> = {
   "sales-agent": [...common, "bookings:create", "escalations:create"],
@@ -32,11 +33,11 @@ export const BUILT_IN_ROLE_PERMISSIONS: Record<keyof typeof BUILT_IN_ROLES, read
   "clinic-front-desk": [...common, "bookings:create", "bookings:update", "escalations:create"],
   doctor: common,
   groomer: [...common, "escalations:create"],
-  "sales-team-lead": [...common, "dashboard:view:team", "bookings:create", "bookings:update", "escalations:create", "escalations:assign", "escalations:tier:2", "escalations:close", "calendar:manage"],
-  "clinic-manager": [...common, "dashboard:view:team", "bookings:create", "bookings:update", "bookings:manage:any", "escalations:create", "escalations:assign", "escalations:tier:2", "escalations:tier:3", "escalations:close", "calendar:manage"],
-  "sales-manager": [...common, "dashboard:view:team", "bookings:create", "bookings:update", "bookings:manage:any", "escalations:create", "escalations:assign", "escalations:tier:2", "escalations:tier:3", "escalations:close", "calendar:manage"],
-  "zonal-head": [...common, "dashboard:view:team", "bookings:create", "bookings:update", "escalations:create", "escalations:assign", "escalations:tier:2", "escalations:tier:3", "escalations:close", "calendar:manage"],
-  "central-management": [...common, "dashboard:view:global", "bookings:manage:any", "escalations:manage:any", "calendar:manage"],
-  "system-administrator": [...common, "dashboard:view:global", "admin:users", "admin:roles", "admin:workflows", "admin:settings", "admin:data", "admin:audit", "admin:emergency"],
+  "sales-team-lead": [...common, "workspace:manage", "dashboard:view:team", "bookings:create", "bookings:update", "escalations:create", "escalations:assign", "escalations:tier:2", "escalations:close", "calendar:manage"],
+  "clinic-manager": [...common, "workspace:manage", "dashboard:view:team", "bookings:create", "bookings:update", "bookings:manage:any", "escalations:create", "escalations:assign", "escalations:tier:2", "escalations:tier:3", "escalations:close", "calendar:manage"],
+  "sales-manager": [...common, "workspace:manage", "dashboard:view:team", "bookings:create", "bookings:update", "bookings:manage:any", "escalations:create", "escalations:assign", "escalations:tier:2", "escalations:tier:3", "escalations:close", "calendar:manage"],
+  "zonal-head": [...common, "workspace:manage", "dashboard:view:team", "bookings:create", "bookings:update", "escalations:create", "escalations:assign", "escalations:tier:2", "escalations:tier:3", "escalations:close", "calendar:manage"],
+  "central-management": [...common, "workspace:manage", "dashboard:view:global", "bookings:manage:any", "escalations:manage:any", "calendar:manage"],
+  "system-administrator": [...common, "workspace:manage", "dashboard:view:global", "admin:users", "admin:roles", "admin:workflows", "admin:settings", "admin:data", "admin:audit", "admin:emergency"],
   god: [...PERMISSIONS],
 };

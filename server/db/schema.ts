@@ -142,6 +142,21 @@ export const services = pgTable("services", {
   ...timestamps,
 });
 
+export const workspaceSheets = pgTable("workspace_sheets", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: varchar("name", { length: 120 }).notNull(),
+  spreadsheetId: varchar("spreadsheet_id", { length: 128 }).notNull(),
+  sheetGid: integer("sheet_gid").notNull().default(0),
+  active: boolean("active").notNull().default(true),
+  createdBy: uuid("created_by").notNull().references(() => users.id),
+  updatedBy: uuid("updated_by").notNull().references(() => users.id),
+  ...timestamps,
+}, (table) => [
+  uniqueIndex("workspace_sheets_active_name_unique").on(sql`lower(${table.name})`).where(sql`${table.active} = true`),
+  uniqueIndex("workspace_sheets_active_target_unique").on(table.spreadsheetId, table.sheetGid).where(sql`${table.active} = true`),
+  index("workspace_sheets_active_name_idx").on(table.active, table.name),
+]);
+
 export const clinicServices = pgTable("clinic_services", {
   clinicId: uuid("clinic_id").notNull().references(() => clinics.id, { onDelete: "cascade" }),
   serviceId: uuid("service_id").notNull().references(() => services.id, { onDelete: "cascade" }),

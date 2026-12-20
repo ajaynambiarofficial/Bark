@@ -24,6 +24,7 @@ const descriptions: Record<AppModuleKey, string> = {
   "team.notice-board": "Read company updates, acknowledge important notices, and comment.",
   "team.team-email": "Eligible team leads and managers can draft updates and email selected staff.",
   "team.audio-transcription": "Transcribe supported audio files locally with Whisper. The first use downloads the model to your browser; audio stays on your device.",
+  "team.workspace": "Open the team’s linked Google Sheets in one place. Team leads and managers can add and maintain sheet sections.",
   "pawcare.booking": "Book Pawcare services and check customer and package details.",
   "pawcare.appointments": "Review appointments, update their status, and reschedule work.",
   "pawcare.quotes": "Prepare and save service estimates for customers.",
@@ -51,6 +52,9 @@ export function ProductTour({ onOpenMobileNav, onCloseMobileNav }: { onOpenMobil
     const visibleModules = APP_MODULES.filter((module) => isEnabled(module.key) && (module.key !== "team.team-email" || (employeeRole ? canSendTeamEmail(employeeRole) : false)) && (module.key !== "team.agent-stats" || canViewAgentStats(employeeRole)) && (module.key !== "team.audio-transcription" || canTranscribeAudio(employeeRole)));
     const tourSteps: TourStep[] = [{ title: "Welcome to Bark", description: "This quick tour shows you the main sections of your workspace. Use Next to move through it, or skip and replay the tour later from your profile menu.", target: null }];
     for (const module of visibleModules) {
+      if (module.group === "Workspace" && !tourSteps.some((step) => step.target === "workspace-heading")) {
+        tourSteps.push({ title: "Workspace", description: "Keep the team’s shared, editable Google Sheets together in one place.", target: "workspace-heading" });
+      }
       if (module.group === "Pawcare" && !tourSteps.some((step) => step.target === "pawcare-heading")) {
         tourSteps.push({ title: "Pawcare workspace", description: "Pawcare tools for bookings, clinic appointments, estimates, chat, pharmacy, and diagnostics are grouped here.", target: "pawcare-heading" });
       }
