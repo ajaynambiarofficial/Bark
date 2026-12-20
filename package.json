@@ -11,7 +11,7 @@
     "build:server": "tsc -p tsconfig.server.build.json",
     "deploy:build": "npm run typecheck && npm run db:migrate && npm run build:server && vite build",
     "preview": "vite preview",
-    "start": "npm run db:migrate && node dist-server/server/index.js",
+    "start": "node dist-server/server/index.js",
     "start:api": "tsx server/index.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
