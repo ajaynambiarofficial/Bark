@@ -5,6 +5,8 @@ import { catalogSyncState, clinicServices, clinics, services } from "../db/schem
 import { logger } from "../lib/logger.js";
 import { getGoogleSheetsAccessToken } from "./gmail-api.service.js";
 import { parseGroomingPackageMetadata } from "./grooming-package-row.js";
+import { sheetAmount } from "./pricing-sheet-value.js";
+import { serviceIdentity } from "./service-identity.js";
 
 const columns = {
   Grooming: { width: 18, category: 0, name: 1, sku: 2, price: 6, duration: 16, active: -1 },
@@ -30,16 +32,6 @@ interface SyncSnapshot { name: string; category: string; price: number; duration
 
 let running = false;
 const tabs = Object.keys(columns) as SheetName[];
-
-function amount(value: string) {
-  if (!value.trim()) return null;
-  const parsed = Number(value.replace(/[^\d.-]/g, ""));
-  return Number.isFinite(parsed) ? parsed : null;
-}
-
-function serviceKey(name: string, category: string) {
-  return `${name.trim().toLowerCase()}::${category.trim().toLowerCase()}`;
-}
 
 function syncedMetadata(sheetName: SheetName, metadata: Record<string, unknown>) {
   const fields: Record<SheetName, string[]> = {
@@ -82,7 +74,7 @@ function parseRow(sheetName: SheetName, raw: string[], index: number): ParsedRow
     : sheetName === "Diagnostics (Lab)" ? "Laboratory" : sourceCategory;
   const name = values[map.name] ?? "";
   const isGroomingPackage = sheetName === "Grooming" && skuFrom(values[map.sku]).startsWith("GROOM-PKG-");
-  const price = amount(values[isGroomingPackage ? 8 : map.price] ?? "");
+  const price = sheetAmount(values[isGroomingPackage ? 8 : map.price] ?? "");
   if (!name || price === null) return null;
   const sku = values[map.sku]?.trim() ?? "";
   if (!sku || sku === "-") return null;
@@ -104,7 +96,7 @@ function parseRow(sheetName: SheetName, raw: string[], index: number): ParsedRow
   if (sheetName === "Diagnostics (Lab)") Object.assign(metadata, { inHouse: values[13] ?? "", sample: values[14] ?? "", volume: values[15] ?? "", validity: values[10] ?? "", clinicAvailability: values[11] ?? "", petMultiplicity: values[12] ?? "", url: values[16] ?? "" });
   const priceIndexes = sheetName === "Grooming" && !isGroomingPackage ? [6, 10, 11, 12] : sheetName === "Consultation" || sheetName === "Vaccinations" ? [5, 9, 10, 11] : sheetName === "Diagnostics (Lab)" ? [3, 7, 8, 9] : null;
   if (priceIndexes) {
-    const [mrp, n2p, n2b, repeat] = priceIndexes.map((column) => amount(values[column] ?? ""));
+    const [mrp, n2p, n2b, repeat] = priceIndexes.map((column) => sheetAmount(values[column] ?? ""));
     Object.assign(metadata, { priceMrp: mrp, priceNewToPlatform: n2p, priceNewToBusiness: n2b, priceClinicalRepeat: repeat });
   }
   if (sheetName === "Surgeries") metadata.priceMrp = price;
@@ -179,9 +171,9 @@ export async function syncPricingWorkbook() {
     const dbBySku = new Map(dbRows.map((row) => [row.sku, row]));
     const stateBySku = new Map(states.map((row) => [row.sku, row]));
     const sheetServiceSkus = new Set<string>();
-    const sheetServiceKeys = new Set<string>();
+    const sheetServiceIdentities = new Set<string>();
+    const sourceSkuOwners = new Map<string, SheetName>();
     for (const sheet of sheetRows) {
-      const seen = new Set<string>();
       let lastCategory = "";
       for (let index = 0; index < sheet.rows.length; index++) {
         const raw = [...(sheet.rows[index] ?? [])];
@@ -192,8 +184,14 @@ export async function syncPricingWorkbook() {
           else if (lastCategory) raw[categoryColumn] = lastCategory;
         }
         const parsed = parseRow(sheet.sheetName, raw, index);
-        if (!parsed || seen.has(parsed.sku)) continue;
-        seen.add(parsed.sku); sheetServiceSkus.add(parsed.sku); sheetServiceKeys.add(serviceKey(parsed.name, parsed.category));
+        if (!parsed) continue;
+        const sourceOwner = sourceSkuOwners.get(parsed.sku);
+        if (sourceOwner) {
+          logger.warn({ sku: parsed.sku, firstSheet: sourceOwner, duplicateSheet: sheet.sheetName, sheetRow: parsed.sheetRow }, "Duplicate SKU in pricing workbook; duplicate row skipped");
+          continue;
+        }
+        sourceSkuOwners.set(parsed.sku, sheet.sheetName);
+        sheetServiceSkus.add(parsed.sku); sheetServiceIdentities.add(serviceIdentity(parsed.name));
         const existing = dbBySku.get(parsed.sku);
         const state = stateBySku.get(parsed.sku);
         const sheetSnapshot = snapshotFromSheet(parsed);
@@ -213,11 +211,15 @@ export async function syncPricingWorkbook() {
         if (sheetChanged) {
           if (dbChanged) logger.warn({ sku: parsed.sku, sheetName: parsed.sheetName }, "Pricing changed in the workbook and Bark; workbook value applied");
           const updated = await upsertFromSheet(parsed, existing);
-          if (updated) dbBySku.set(parsed.sku, updated);
+          if (updated) {
+            dbBySku.set(parsed.sku, updated);
+          }
           await saveState(parsed, snapshotFromSheet(parsed));
         } else if (dbChanged && existing) {
           const updated = await upsertFromSheet(parsed, existing);
-          if (updated) dbBySku.set(parsed.sku, updated);
+          if (updated) {
+            dbBySku.set(parsed.sku, updated);
+          }
           await saveState(parsed, snapshotFromSheet(parsed));
         } else {
           await db.update(catalogSyncState).set({ sheetName: parsed.sheetName, sheetRow: parsed.sheetRow, updatedAt: new Date() }).where(eq(catalogSyncState.sku, parsed.sku));
@@ -228,7 +230,7 @@ export async function syncPricingWorkbook() {
     for (const service of dbBySku.values()) {
       if (sheetServiceSkus.has(service.sku)) continue;
       const staleSyncedRow = stateBySku.has(service.sku);
-      const duplicateOfSheetRow = sheetServiceKeys.has(serviceKey(service.name, service.category));
+      const duplicateOfSheetRow = sheetServiceIdentities.has(serviceIdentity(service.name));
       if (staleSyncedRow || duplicateOfSheetRow) {
         await db.update(services).set({ active: false, updatedAt: new Date() }).where(eq(services.sku, service.sku));
       }

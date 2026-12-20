@@ -118,7 +118,7 @@ export function QuoteGeneratorPage() {
     if (!clinicId) { setServices([]); return; }
     setLoading(true);
     setError(null);
-    void Promise.all([api<Service[]>(`/catalog/services?clinicId=${encodeURIComponent(clinicId)}`), api<QuoteOffer[]>(`/catalog/offers?clinicId=${encodeURIComponent(clinicId)}`)])
+    void Promise.all([api<Service[]>(`/catalog/services?clinicId=${encodeURIComponent(clinicId)}&priceSource=master`), api<QuoteOffer[]>(`/catalog/offers?clinicId=${encodeURIComponent(clinicId)}`)])
       .then(([serviceRows, offerRows]) => { if (active) { setServices(serviceRows); setOffers(offerRows); setSelectedOfferId(""); } })
       .catch((caught) => { if (active) setError(caught instanceof Error ? caught.message : "Could not load the clinic catalog."); })
       .finally(() => { if (active) setLoading(false); });
