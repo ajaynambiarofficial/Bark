@@ -3,13 +3,25 @@ import { Router } from "express";
 import { z } from "zod";
 import { db } from "../db/client.js";
 import { workspaceSheets } from "../db/schema.js";
+import { roleCanAccessWorkspace } from "../auth/workspace-access.js";
 import { ApiError } from "../lib/errors.js";
-import { requirePermission } from "../middleware/auth.js";
+import type { RequestHandler } from "express";
 import { parseWorkspaceSheetLink, workspaceSheetUrl } from "../services/workspace-sheet-link.js";
 
 const router = Router();
 const sheetInput = z.object({ name: z.string().trim().min(2).max(120), url: z.string().trim().url().max(1000) });
 const sheetId = z.string().uuid();
+function requireWorkspaceAccess(permission: "view" | "manage"): RequestHandler {
+  return (request, _response, next) => {
+    const principal = request.auth;
+    if (!principal) return next(new ApiError(401, "AUTH_REQUIRED", "Sign in is required."));
+    const roleAllowsAccess = roleCanAccessWorkspace(principal.roleKey, permission);
+    if (!principal.permissions.has(`workspace:${permission}`) && !roleAllowsAccess) {
+      return next(new ApiError(403, "PERMISSION_DENIED", "You do not have permission to perform this action."));
+    }
+    next();
+  };
+}
 
 function responseRow(row: typeof workspaceSheets.$inferSelect) {
   const sheetUrl = workspaceSheetUrl(row.spreadsheetId, row.sheetGid);
@@ -27,12 +39,12 @@ function getInput(body: unknown) {
   return { name: input.name, ...link };
 }
 
-router.get("/sheets", requirePermission("workspace:view"), async (_request, response) => {
+router.get("/sheets", requireWorkspaceAccess("view"), async (_request, response) => {
   const rows = await db.select().from(workspaceSheets).where(eq(workspaceSheets.active, true)).orderBy(asc(workspaceSheets.name));
   response.json({ data: rows.map(responseRow) });
 });
 
-router.post("/sheets", requirePermission("workspace:manage"), async (request, response) => {
+router.post("/sheets", requireWorkspaceAccess("manage"), async (request, response) => {
   const input = getInput(request.body);
   try {
     const [row] = await db.insert(workspaceSheets).values({ ...input, createdBy: request.auth!.userId, updatedBy: request.auth!.userId }).returning();
@@ -44,7 +56,7 @@ router.post("/sheets", requirePermission("workspace:manage"), async (request, re
   }
 });
 
-router.put("/sheets/:id", requirePermission("workspace:manage"), async (request, response) => {
+router.put("/sheets/:id", requireWorkspaceAccess("manage"), async (request, response) => {
   const id = sheetId.parse(request.params.id);
   const input = getInput(request.body);
   try {
@@ -58,7 +70,7 @@ router.put("/sheets/:id", requirePermission("workspace:manage"), async (request,
   }
 });
 
-router.delete("/sheets/:id", requirePermission("workspace:manage"), async (request, response) => {
+router.delete("/sheets/:id", requireWorkspaceAccess("manage"), async (request, response) => {
   const id = sheetId.parse(request.params.id);
   const [row] = await db.update(workspaceSheets).set({ active: false, updatedBy: request.auth!.userId, updatedAt: new Date() })
     .where(eq(workspaceSheets.id, id)).returning({ id: workspaceSheets.id });
