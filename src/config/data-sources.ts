@@ -33,7 +33,7 @@ export const dataSources = {
     },
     monthlyShowGoals: {
       spreadsheetId: "1IEbFIkSBYq4RdcNglcy7AEwv2TywpfE9Zbi3xeu7Nso",
-      sheetName: "Goal | OND",
+      sheetName: "Goal | Dec",
     },
     roster: {
       spreadsheetId: "1IEbFIkSBYq4RdcNglcy7AEwv2TywpfE9Zbi3xeu7Nso",
