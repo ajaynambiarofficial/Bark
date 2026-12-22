@@ -27,6 +27,7 @@ const descriptions: Record<AppModuleKey, string> = {
   "team.workspace": "Open the team’s linked Google Sheets in one place. Team leads and managers can add and maintain sheet sections.",
   "pawcare.booking": "Book Pawcare services and check customer and package details.",
   "pawcare.vetpms": "Use VETPMS inside Bark for clinic practice management.",
+  "pawcare.portal": "Open the Supertails Pawcare portal inside Bark.",
   "pawcare.appointments": "Review appointments, update their status, and reschedule work.",
   "pawcare.quotes": "Prepare and save service estimates for customers.",
   "pawcare.slot-finder": "Check open appointment times by clinic, service, and date.",

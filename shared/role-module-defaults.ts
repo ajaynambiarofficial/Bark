@@ -2,7 +2,7 @@ import type { AppModuleKey } from "./app-modules.js";
 
 const outsourceAgentModules = new Set<AppModuleKey>([
   "team.home", "team.guide", "team.notice-board",
-  "pawcare.quotes", "pawcare.chat", "pawcare.diagnostics",
+  "pawcare.portal", "pawcare.quotes", "pawcare.chat", "pawcare.diagnostics",
 ]);
 const audioTranscriptionRoles = new Set(["sales-manager", "clinic-manager", "zonal-head", "central-management", "system-administrator", "god"]);
 

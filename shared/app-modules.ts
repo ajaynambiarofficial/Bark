@@ -11,6 +11,7 @@ export const APP_MODULES = [
   { key: "team.team-email", group: "Team", label: "Team Email", description: "Draft and send email updates to the team.", path: "/team-email" },
   { key: "team.audio-transcription", group: "Team", label: "Audio transcription", description: "Upload and transcribe audio files.", path: "/audio-transcription" },
   { key: "team.workspace", group: "Workspace", label: "Sheets", description: "Open shared Google Sheets and work in one place.", path: "/workspace" },
+  { key: "pawcare.portal", group: "Pawcare", label: "Pawcare", description: "Open the Supertails Pawcare portal inside Bark.", path: "/pawcare/portal" },
   { key: "pawcare.vetpms", group: "Pawcare", label: "VETPMS", description: "Use the VETPMS clinic practice management system inside Bark.", path: "/pawcare/vetpms" },
   { key: "pawcare.booking", group: "Pawcare", label: "Booking", description: "Pawcare customer booking flow.", path: "/pawcare/booking" },
   { key: "pawcare.appointments", group: "Pawcare", label: "Appointments", description: "Pawcare appointment management.", path: "/pawcare/appointments" },

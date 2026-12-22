@@ -90,6 +90,7 @@ export function Sidebar({
     ...(canTranscribeAudio(employee.role) ? [{ key: "team.audio-transcription" as const, to: "/audio-transcription", label: "Audio transcription", icon: AudioLines }] : []),
   ].filter((item) => isEnabled(item.key));
   const pawcareModules = [
+    { key: "pawcare.portal" as const, to: "/pawcare/portal", label: "Pawcare", icon: ExternalLink },
     { key: "pawcare.vetpms" as const, to: "/pawcare/vetpms", label: "VETPMS", icon: ExternalLink },
     { key: "pawcare.booking" as const, to: "/pawcare/booking", label: "Booking", icon: Stethoscope },
     { key: "pawcare.appointments" as const, to: "/pawcare/appointments", label: "Appointments", icon: CalendarDays },
