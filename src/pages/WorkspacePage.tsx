@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ExternalLink, FileSpreadsheet, Pencil, Plus, Save, Trash2, X } from "lucide-react";
+import { ExternalLink, FileSpreadsheet, Filter, Pencil, Plus, Save, Trash2, X } from "lucide-react";
 import { useAuth } from "../auth/AuthContext";
 import { canManageWorkspace } from "../auth/workspaceAccess";
 import { Button } from "../components/ui/Button";
@@ -149,6 +149,7 @@ export function WorkspacePage() {
 
       {selectedSheet && <Card className="min-w-0 overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-default px-4 py-3 sm:px-5"><div className="min-w-0"><h2 className="truncate text-base font-semibold text-primary">{selectedSheet.name}</h2><p className="mt-1 text-xs text-muted">Live Google Sheet</p></div><div className="flex shrink-0 items-center gap-2"><a href={selectedSheet.sheetUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-default bg-elevated px-3 text-xs font-semibold text-secondary hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"><ExternalLink size={14} />Open full sheet</a>{canManage && <Button type="button" variant="ghost" disabled={removingId === selectedSheet.id} onClick={() => void removeSheet(selectedSheet)} icon={<Trash2 size={15} />}>Remove</Button>}</div></div>
+        <div className="flex items-start gap-2 border-b border-default bg-info-soft px-4 py-2.5 text-xs leading-5 text-info"><Filter size={15} className="mt-0.5 shrink-0" aria-hidden="true" /><p>Filter rows or create a saved view from the sheet toolbar: choose <strong>Data → Create a filter view</strong>. The view is saved in the Google Sheet.</p></div>
         <iframe key={selectedSheet.id} title={`${selectedSheet.name} Google Sheet`} src={selectedSheet.embedUrl} className="h-[72vh] min-h-[560px] w-full bg-surface" referrerPolicy="strict-origin-when-cross-origin" allow="clipboard-read; clipboard-write" />
       </Card>}
     </div>}

@@ -25,7 +25,7 @@ function requireWorkspaceAccess(permission: "view" | "manage"): RequestHandler {
 
 function responseRow(row: typeof workspaceSheets.$inferSelect) {
   const sheetUrl = workspaceSheetUrl(row.spreadsheetId, row.sheetGid);
-  return { id: row.id, name: row.name, spreadsheetId: row.spreadsheetId, sheetGid: row.sheetGid, sheetUrl, embedUrl: `${sheetUrl}&rm=minimal`, createdAt: row.createdAt, updatedAt: row.updatedAt };
+  return { id: row.id, name: row.name, spreadsheetId: row.spreadsheetId, sheetGid: row.sheetGid, sheetUrl, embedUrl: sheetUrl, createdAt: row.createdAt, updatedAt: row.updatedAt };
 }
 
 function isUniqueViolation(error: unknown) {
