@@ -1,4 +1,4 @@
-import { Activity, AlertCircle, AudioLines, BookOpen, CalendarDays, ChevronsLeft, ChevronsRight, Clock3, FileSpreadsheet, FileText, House, Mail, Megaphone, MessageCircle, Pill, Settings2, Stethoscope, TestTube, Trophy, X } from "lucide-react";
+import { Activity, AlertCircle, AudioLines, BookOpen, CalendarDays, ChevronsLeft, ChevronsRight, Clock3, ExternalLink, FileSpreadsheet, FileText, House, Mail, Megaphone, MessageCircle, Pill, Settings2, Stethoscope, TestTube, Trophy, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { BarkLogo } from "../brand/BarkLogo";
 import { SidebarItem } from "./SidebarItem";
@@ -90,6 +90,7 @@ export function Sidebar({
     ...(canTranscribeAudio(employee.role) ? [{ key: "team.audio-transcription" as const, to: "/audio-transcription", label: "Audio transcription", icon: AudioLines }] : []),
   ].filter((item) => isEnabled(item.key));
   const pawcareModules = [
+    { key: "pawcare.vetpms" as const, to: "/pawcare/vetpms", label: "VETPMS", icon: ExternalLink },
     { key: "pawcare.booking" as const, to: "/pawcare/booking", label: "Booking", icon: Stethoscope },
     { key: "pawcare.appointments" as const, to: "/pawcare/appointments", label: "Appointments", icon: CalendarDays },
     { key: "pawcare.quotes" as const, to: "/pawcare/quotes", label: "Quote generator", icon: FileText },

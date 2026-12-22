@@ -32,6 +32,7 @@ import { ModuleRoute, ModulesDisabledPage } from "../modules/ModuleRoute";
 import { AudioTranscriptionPage } from "../pages/AudioTranscriptionPage";
 import { WorkspacePage } from "../pages/WorkspacePage";
 import { canTranscribeAudio } from "../auth/audioTranscriptionAccess";
+import { VetPmsPage } from "../pages/VetPmsPage";
 
 function ProtectedRoute() {
   const { employee, isRestoring } = useAuth();
@@ -79,6 +80,7 @@ export const router = createBrowserRouter([
           { path: "/team-email", element: <ModuleRoute moduleKey="team.team-email"><TeamEmailPage /></ModuleRoute> },
           { path: "/audio-transcription", element: <AudioTranscriptionRoute /> },
           { path: "/workspace", element: <ModuleRoute moduleKey="team.workspace"><WorkspacePage /></ModuleRoute> },
+          { path: "/pawcare/vetpms", element: <ModuleRoute moduleKey="pawcare.vetpms"><VetPmsPage /></ModuleRoute> },
           { path: "/pawcare/booking", element: <ModuleRoute moduleKey="pawcare.booking"><PawcareBookingPage /></ModuleRoute> },
           { path: "/pawcare/appointments", element: <ModuleRoute moduleKey="pawcare.appointments"><PawcareAppointmentsPage /></ModuleRoute> },
           { path: "/pawcare/quotes", element: <ModuleRoute moduleKey="pawcare.quotes"><QuoteGeneratorPage /></ModuleRoute> },
