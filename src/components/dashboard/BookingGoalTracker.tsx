@@ -30,6 +30,7 @@ function GoalProgress({ period, actual, target, targetLabel, source }: Goal) {
 export function BookingGoalTracker() {
   const { employee } = useAuth();
   const [todayActual, setTodayActual] = useState<number | null>(null);
+  const [weeklyActual, setWeeklyActual] = useState<number | null>(null);
   const [monthlyActual, setMonthlyActual] = useState<number | null>(null);
   const [monthlyUpdatedAt, setMonthlyUpdatedAt] = useState<string | null>(null);
   const [sheetTargets, setSheetTargets] = useState<AgentBookingTargets | null>(null);
@@ -55,6 +56,7 @@ export function BookingGoalTracker() {
         if (monthlyResult.status === "fulfilled") {
           const agent = monthlyResult.value.agents.find((row) => row.email === employee.email.trim().toLowerCase());
           setMonthlyActual(agent?.appointmentsCreated ?? null);
+          setWeeklyActual(agent?.weeklyAppointmentsCreated ?? null);
           setMonthlyUpdatedAt(monthlyResult.value.updatedAt);
         }
         if (targetsResult.status === "fulfilled") {
@@ -83,7 +85,7 @@ export function BookingGoalTracker() {
   const sheetFallback = sheetGoalsUnavailable ? "unavailable" : "loading";
   const goals: Goal[] = [
     { period: "Today", actual: todayActual, target: todayTarget ?? sheetTargets?.daily ?? null, targetLabel: String(todayTarget ?? sheetTargets?.daily ?? sheetFallback), source: todayTarget === null ? `Goal sheet · ${monthName} · Bookings / day` : "Admin-set booking target" },
-    { period: "This week", actual: null, target: weeklyTarget ?? sheetTargets?.weekly ?? null, targetLabel: String(weeklyTarget ?? sheetTargets?.weekly ?? sheetFallback), source: weeklyTarget === null ? "Goal sheet · daily bookings × 6 days" : "Admin-set booking target" },
+    { period: "This week", actual: weeklyActual, target: weeklyTarget ?? sheetTargets?.weekly ?? null, targetLabel: String(weeklyTarget ?? sheetTargets?.weekly ?? sheetFallback), source: weeklyTarget === null ? "Agent_Perf_V2 · current week · Goal sheet daily × 6" : "Admin-set booking target" },
     { period: "This month", actual: monthlyActual, target: monthlyTarget ?? sheetTargets?.monthly ?? null, targetLabel: String(monthlyTarget ?? sheetTargets?.monthly ?? sheetFallback), source: monthlyTarget === null ? `Goal sheet · ${monthName} · Bookings (appointments)${monthlyUpdatedAt ? ` · actuals updated ${monthlyUpdatedAt}` : ""}` : "Admin-set booking target" },
   ];
   const incentiveMonth = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", month: "long" }).format(new Date());

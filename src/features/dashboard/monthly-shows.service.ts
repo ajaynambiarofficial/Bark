@@ -17,6 +17,7 @@ export interface MonthlyAgentPerformance {
   qualified: number;
   lost: number;
   appointmentsCreated: number;
+  weeklyAppointmentsCreated: number | null;
   bookingFeeCollected: number;
   bookingFeeNotCollected: number;
   bookingsOnTicket: number;
@@ -71,9 +72,31 @@ function rateAt(row: string[], column: number): string {
   return value.endsWith("%") ? value : `${value}%`;
 }
 
+function currentIsoWeek(): number {
+  const date = new Date();
+  const weekday = date.getDay() || 7;
+  date.setDate(date.getDate() + 4 - weekday);
+  const yearStart = new Date(date.getFullYear(), 0, 1);
+  return Math.ceil((((date.getTime() - yearStart.getTime()) / 86400000) + 1) / 7);
+}
+
+function spreadsheetColumn(index: number): string {
+  let value = index + 1;
+  let result = "";
+  while (value > 0) {
+    const remainder = (value - 1) % 26;
+    result = String.fromCharCode(65 + remainder) + result;
+    value = Math.floor((value - 1) / 26);
+  }
+  return result;
+}
+
 export async function loadMonthlyLeaderboard(signal?: AbortSignal): Promise<MonthlyLeaderboardData> {
   const source = dataSources.dashboardSheets.monthlyShows;
-  const response = await fetch(googleSheetQueryCsvUrl(source.spreadsheetId, source.sheetName, "select A,B,C,D,E,F,G,H,I,J"), {
+  const currentWeek = currentIsoWeek();
+  const weekColumn = currentWeek >= 27 && currentWeek <= 52 ? spreadsheetColumn(currentWeek - 16) : null;
+  const queryColumns = weekColumn ? `A,B,C,D,E,F,G,H,I,J,${weekColumn}` : "A,B,C,D,E,F,G,H,I,J";
+  const response = await fetch(googleSheetQueryCsvUrl(source.spreadsheetId, source.sheetName, `select ${queryColumns}`), {
     ...(signal ? { signal } : {}),
     headers: { Accept: "text/csv" },
   });
@@ -91,6 +114,8 @@ export async function loadMonthlyLeaderboard(signal?: AbortSignal): Promise<Mont
       ? rows[monthIndex]!.findIndex((value) => normalized(value) === `month ${monthNumber}`)
       : headers.findIndex((value) => normalized(value) === String(monthNumber));
     if (monthColumn < 0) throw new Error("The monthly shows sheet does not contain the current month totals.");
+    const weekIndex = rows.findIndex((row) => row.some((value) => normalized(value) === `week ${currentWeek}`));
+    const weekColumnIndex = weekIndex >= 0 ? rows[weekIndex]!.findIndex((value) => normalized(value) === `week ${currentWeek}`) : -1;
 
     const agentColumn = findColumn(headers, "agent");
     const channelColumn = findColumn(headers, "channel");
@@ -117,6 +142,7 @@ export async function loadMonthlyLeaderboard(signal?: AbortSignal): Promise<Mont
       qualified: numeric(metrics, "Qualified"),
       lost: numeric(metrics, "Lost"),
       appointmentsCreated: numeric(metrics, "Appts created"),
+      weeklyAppointmentsCreated: weekColumnIndex >= 0 ? numberAt(value(metrics, "Appts created"), weekColumnIndex) : null,
       bookingFeeCollected: numeric(metrics, "Booking fee collected"),
       bookingFeeNotCollected: numeric(metrics, "Booking fee not collected"),
       bookingsOnTicket: numeric(metrics, "Bookings on ticket"),
@@ -170,6 +196,7 @@ export async function loadMonthlyLeaderboard(signal?: AbortSignal): Promise<Mont
       qualified: numberAt(row, columns.qualified),
       lost: numberAt(row, columns.lost),
       appointmentsCreated: numberAt(row, columns.appointmentsCreated),
+      weeklyAppointmentsCreated: null,
       bookingFeeCollected: numberAt(row, columns.bookingFeeCollected),
       bookingFeeNotCollected: numberAt(row, columns.bookingFeeNotCollected),
       bookingsOnTicket: numberAt(row, columns.bookingsOnTicket),
