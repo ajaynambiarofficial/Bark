@@ -26,7 +26,7 @@ const descriptions: Record<AppModuleKey, string> = {
   "team.audio-transcription": "Transcribe supported audio files locally with Whisper. The first use downloads the model to your browser; audio stays on your device.",
   "team.workspace": "Open the team’s linked Google Sheets in one place. Team leads and managers can add and maintain sheet sections.",
   "pawcare.booking": "Book Pawcare services and check customer and package details.",
-  "pawcare.vetpms": "Open the VETPMS clinic practice management system from Pawcare.",
+  "pawcare.vetpms": "Open VETPMS in a new browser tab so its sign-in session can work correctly.",
   "pawcare.appointments": "Review appointments, update their status, and reschedule work.",
   "pawcare.quotes": "Prepare and save service estimates for customers.",
   "pawcare.slot-finder": "Check open appointment times by clinic, service, and date.",
