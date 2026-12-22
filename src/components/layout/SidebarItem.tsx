@@ -8,21 +8,9 @@ interface SidebarItemProps {
   collapsed: boolean;
   onNavigate?: () => void;
   tourId?: string;
-  external?: boolean;
 }
 
-export function SidebarItem({ to, label, icon: Icon, collapsed, onNavigate, tourId, external = false }: SidebarItemProps) {
-  const className = `group relative flex min-h-11 items-center rounded-[var(--radius-control)] text-sm font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${
-    collapsed ? "justify-center px-0" : "gap-3 px-3"
-  } text-sidebar-muted hover:bg-hover hover:text-primary`;
-
-  if (external) {
-    return <a href={to} target="_blank" rel="noopener noreferrer" data-tour={tourId} onClick={onNavigate} aria-label={collapsed ? label : undefined} title={collapsed ? label : undefined} className={className}>
-      <Icon size={19} strokeWidth={1.9} aria-hidden="true" />
-      {!collapsed && <span>{label}</span>}
-    </a>;
-  }
-
+export function SidebarItem({ to, label, icon: Icon, collapsed, onNavigate, tourId }: SidebarItemProps) {
   return (
     <NavLink
       to={to}
@@ -30,7 +18,11 @@ export function SidebarItem({ to, label, icon: Icon, collapsed, onNavigate, tour
       onClick={onNavigate}
       aria-label={collapsed ? label : undefined}
       title={collapsed ? label : undefined}
-      className={({ isActive }) => `${className} ${isActive ? "bg-active text-brand-strong" : ""}`}
+      className={({ isActive }) =>
+        `group relative flex min-h-11 items-center rounded-[var(--radius-control)] text-sm font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${
+          collapsed ? "justify-center px-0" : "gap-3 px-3"
+        } ${isActive ? "bg-active text-brand-strong" : "text-sidebar-muted hover:bg-hover hover:text-primary"}`
+      }
     >
       <Icon size={19} strokeWidth={1.9} aria-hidden="true" />
       {!collapsed && <span>{label}</span>}
